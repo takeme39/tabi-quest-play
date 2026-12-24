@@ -1,0 +1,6 @@
+#deck #offline { grid-area: 1 / 1; place-self: center; z-index: 1; pointer-events: none; text-align: center; white-space: pre-line; color: var(--white); font-size: var(--fs); }
+#deck #pad, #deck #panel { grid-row: 1; grid-column: 1; }
+#game:has(#cover[hidden]) #offline { display: none; }
+#game:has(#cover:not([hidden])) #pad .hint { visibility: hidden; }
+#cover.setup #coverText, #cover.setup #coverBody { display: none; }
+#cover.setup #offline { font-size: var(--fs); }
