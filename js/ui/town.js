@@ -37,7 +37,7 @@ async function gear(a) {
   const { ui } = a; let text = '「丈夫なやつをそろえてるよ！」';
   for (;;) {
     ui.note(`${text}\n所持金 ${a.g.gold}G`); const all = a.g.party.length;
-    const c = await ui.choose([...G.gearStock(a.g).map(i => ({ id: i, wide: true, label: `${GEAR[i].name} ${G.owned(a.g, i) >= all ? '（持っている）' : GEAR[i].price + 'G'}`, sub: gearDiff(a.g, i), off: !G.buyGear(a.g, i) })), ...[...new Set(a.g.bag)].map(i => ({ id: '-' + i, wide: true, label: `売る: ${GEAR[i].name} ${GEAR[i].sell}G` })), back], { keep: true });
+    const c = await ui.choose([...G.gearStock(a.g).map(i => ({ id: i, wide: true, label: `${GEAR[i].name} ${G.owned(a.g, i) >= all ? '（持っている）' : GEAR[i].price + 'G'}`, sub: gearDiff(a.g, i), off: !G.buyGear(a.g, i) })), ...[...new Set(a.g.bag)].filter(i => !GEAR[i].rare).map(i => ({ id: '-' + i, wide: true, label: `売る: ${GEAR[i].name} ${GEAR[i].sell}G` })), back], { keep: true });
     if (!c) return;
     if (c[0] === '-') { a.set(G.sellGear(a.g, c.slice(1))); text = `${GEAR[c.slice(1)].name}を売った。`; continue; }
     a.set(G.buyGear(a.g, c)); ui.note(`${GEAR[c].name}を買った。\nすぐに身につける？`);

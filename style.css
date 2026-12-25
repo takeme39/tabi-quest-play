@@ -68,4 +68,7 @@ button, input { font: inherit; color: inherit; }
 .stamp.new::after { animation: stamp .5s .5s cubic-bezier(.2, 1.6, .5, 1) both; } @keyframes stamp { from { transform: scale(3) rotate(10deg); opacity: 0; } }
 .stamps.many { gap: 8px; flex: none; } .stamps.many .stamp { min-height: 78px; padding: 6px 12px; } .stamps.many .stamp.got::after { width: 54px; height: 54px; margin-top: -27px; font-size: 26px; }
 button:focus-visible, textarea:focus-visible, input:focus-visible { outline: 3px solid var(--dark); outline-offset: 2px; }
+#sheet button.sub { background: none; color: var(--black); border: 3px solid var(--black); }
+.rares { display: grid; gap: 6px; } .rare { display: grid; grid-template-columns: 48px 1fr; gap: 12px; align-items: center; border: 3px solid var(--light); border-radius: 10px; padding: 6px 10px; color: var(--dark); }
+.rare canvas { width: 48px; height: 48px; image-rendering: pixelated; } .rare div { display: grid; } .rare strong { font-weight: 400; font-size: var(--fs); } .rare.got { border-color: var(--black); color: var(--black); } .rare .where { color: var(--dark); }
 @media (prefers-reduced-motion: reduce) { #talk.done i, #hud .low b, #hud .hit, .stamp.new::after { animation: none; } }

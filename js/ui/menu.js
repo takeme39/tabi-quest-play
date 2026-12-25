@@ -2,20 +2,30 @@
 import * as G from '../core/game.js';
 import { ITEMS, GEAR, SPELLS, SLOTS } from '../data/items.js';
 import { COUNTRIES } from '../data/countries.js';
-import { heroStats, spellsOf, xpFor, MAX_LEVEL } from '../core/hero.js';
+import { heroStats, spellsOf, costOf, xpFor, MAX_LEVEL } from '../core/hero.js';
 import { VERSION } from '../data/version.js';
 import { importText } from '../save/codec.js';
 import { gearDiff } from './town.js';
+import { fillUp } from '../core/heal.js';
+import { collection, rareCount } from './rare.js';
 
 const back = { id: '', label: 'もどる', back: true, wide: true };
 export async function openMenu(a) {
   const { ui } = a; a.hold(true); a.audio.sfx('ok');
-  for (let go = true; go;) {
-    ui.note(status(a.g));
-    const c = await ui.choose([{ id: 'item', label: '持ち物' }, { id: 'spell', label: 'じゅもん', off: !a.g.party.some(m => spellsOf(m).length) }, { id: 'gear', label: 'そうび' }, { id: 'pass', label: 'パスポート' }, { id: 'set', label: '設定' }, { id: '', label: 'とじる', back: true }]);
+  for (let go = true, said = ''; go;) {
+    ui.note(said || status(a.g)); said = '';
+    const c = await ui.choose([{ id: 'fill', label: 'まんたん', sub: '全員のHPを、少ないMPで回復', wide: true, off: !fillUp(a.g, true) }, { id: 'item', label: '持ち物' }, { id: 'spell', label: 'じゅもん', off: !a.g.party.some(m => spellsOf(m).length) }, { id: 'gear', label: 'そうび' }, { id: 'pass', label: 'パスポート' }, { id: 'set', label: '設定' }, { id: '', label: 'とじる', back: true }]);
+    if (c === 'fill') { said = await fill(a); continue; }
     go = c ? await { item: () => use(a, 'item'), spell: () => use(a, 'spell'), gear: () => gear(a), pass: () => passport(a), set: () => settings(a) }[c]() : false;
   }
   ui.close(); a.hold(false);
+}
+// 全員のHPをまとめて回復する。MPで足りないときだけ、食べ物を使うか聞く
+async function fill(a) {
+  const mp = fillUp(a.g), all = mp?.full ? mp : fillUp(a.g, true), eats = Object.entries(all.foods), names = eats.map(([id, n]) => `${ITEMS[id].name}×${n}`).join(' '); let r = all;
+  if (eats.length) { a.ui.note(`${mp ? 'MPだけでは足りない。' : '呪文では回復できない。'}\n食べ物も使う？\n${names}`); const c = await a.ui.choose([{ id: 'eat', label: '使う', main: true }, { id: 'mp', label: 'MPの分だけ', off: !mp }, back]); if (!c) return ''; if (c === 'mp') r = mp; }
+  a.set(r.game); a.audio.sfx('heal'); const ate = r === all && names;
+  return `${r.full ? 'みんなのHPが満タンになった！' : 'できるだけ回復した。'}\n${[r.mp && `MPを${r.mp}使った。`, ate].filter(Boolean).join('\n')}`;
 }
 export const sheetOf = m => { const s = heroStats(m); return `攻撃${s.atk} 守り${s.def} 早さ${s.spd}`; }, toNext = m => m.level >= MAX_LEVEL ? '最高' : `次まで${xpFor(m.level + 1) - m.xp}`;
 export function status(g) {
@@ -31,7 +41,7 @@ async function use(a, kind) {
   for (;;) {
     const ids = kind === 'item' ? Object.keys(ITEMS).filter(i => a.g.items[i] > 0) : spellsOf(a.g.party[by]);
     ui.note(`${ids.length ? text : '何も持っていない。'}\n${a.g.party.map(m => { const s = heroStats(m), hp = `HP${m.hp}/${s.maxHp}`, mp = `MP${m.mp}/${s.maxMp}`; return a.g.party.length === 1 ? `${hp} ${mp}` : `${m.name} ${kind === 'item' ? hp : mp}`; }).join('\n')}`);
-    const id = await ui.choose([...ids.map(i => ({ id: i, wide: true, label: kind === 'item' ? `${T[i].name} ×${a.g.items[i]}` : T[i].name, sub: (kind === 'spell' ? `MP${T[i].mp} ` : '') + T[i].note + (T[i].battle ? '（戦闘用）' : ''), off: !a.g.party.some((_, k) => G.useInField(a.g, kind, i, k, by)) })), back], { keep: true });
+    const id = await ui.choose([...ids.map(i => ({ id: i, wide: true, label: kind === 'item' ? `${T[i].name} ×${a.g.items[i]}` : T[i].name, sub: (kind === 'spell' ? `MP${costOf(a.g.party[by], i)} ` : '') + T[i].note + (T[i].battle ? '（戦闘用）' : ''), off: !a.g.party.some((_, k) => G.useInField(a.g, kind, i, k, by)) })), back], { keep: true });
     if (!id) return true;
     const e = T[id].effect, ally = e.heal || e.mp ? await who(a, 'だれに？', (_, k) => !G.useInField(a.g, kind, id, k, by)) : 0; if (ally < 0) continue;
     const r = G.useInField(a.g, kind, id, ally, by); if (!r) continue;
@@ -52,7 +62,7 @@ export function passport(a, fresh) {
     const s = a.sheet; s.replaceChildren(el('h2', 'パスポート')); const list = el('div', '', 'stamps');
     const known = G.knownCountries(a.g); if (known.length > 3) list.classList.add('many');
     for (const id of known) { const v = a.g.stamps[id], d = el('div', '', 'stamp' + (v ? ' got' : '') + (id === fresh ? ' new' : '')); d.append(el('strong', COUNTRIES[id].name), el('span', v ? `${COUNTRIES[id].stamp}\n` : 'まだスタンプがない'), ...(v ? [el('span', `${v.date} レベル${v.level} ${v.trips}回目の旅`)] : [])); list.append(d); }
-    const b = el('button', 'とじる'); b.onclick = () => { s.hidden = true; a.audio.sfx('move'); done(true); }; s.append(list, b); s.hidden = false;
+    const b = el('button', 'とじる'); b.onclick = () => { s.hidden = true; a.audio.sfx('move'); done(true); }; if (!fresh) { const m = el('button', `めずらしい物 ${rareCount(a.g)}`, 'sub'); m.onclick = async () => { a.audio.sfx('ok'); await collection(a); await passport(a); done(true); }; s.append(list, m, b); } else s.append(list, b); s.hidden = false;
   });
 }
 async function settings(a) {

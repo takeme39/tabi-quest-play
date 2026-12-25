@@ -1,7 +1,7 @@
-import { fromV2, fromV3 } from '../core/game.js';
+import { fromV2, fromV3, fromV4 } from '../core/game.js';
 
 // セーブの文字列化。版番号と検査値を付け、壊れた物・新しすぎる物を見分ける。
-export const VERSION = 4;
+export const VERSION = 5;
 // { 古い版: data => 次の版のdata } を足していく。過去の項目は消さない
 export const MIGRATIONS = {
   // 1 → 2: 段階0の試作（野原を歩くだけ）。遊びは最初から始め、音の設定だけ引き継ぐ
@@ -10,6 +10,8 @@ export const MIGRATIONS = {
   2: d => ({ ...d, game: fromV2(d.game) }),
   // 3 → 4: 第2部（4〜6か国目）のある形へ
   3: d => ({ ...d, game: fromV3(d.game) }),
+  // 4 → 5: めずらしい物の記録
+  4: d => ({ ...d, game: fromV4(d.game) }),
 };
 
 const PREFIX = 'TQ.';

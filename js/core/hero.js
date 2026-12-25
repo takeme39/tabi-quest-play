@@ -15,8 +15,10 @@ export function makeMember(role, name, level = 1) {
 }
 export function heroStats(m) {
   const n = m.level - 1, G = GROW[m.role], v = k => Math.round(G[k][0] + n * G[k][1]), g = s => GEAR[m.gear[s]]?.power ?? 0;
-  return { maxHp: v('hp'), maxMp: m.role === 'hero' && m.level < 3 ? 0 : v('mp'), atk: v('atk') + g('weapon'), def: v('def') + g('armor') + g('charm'), spd: v('spd'), guard: GEAR[m.gear.charm]?.guard ?? null };
+  return { maxHp: v('hp'), maxMp: m.role === 'hero' && m.level < 3 ? 0 : v('mp'), atk: v('atk') + g('weapon'), def: v('def') + g('armor') + g('charm'), spd: v('spd'), guard: GEAR[m.gear.charm]?.guard ?? null, fx: GEAR[m.gear.charm]?.fx ?? {} };
 }
+// 呪文に要るMP。お守りで減ることがある
+export const costOf = (m, id) => Math.ceil(SPELLS[id].mp * (GEAR[m.gear.charm]?.fx?.thrift ?? 1));
 export const spellsOf = m => Object.keys(SPELLS).filter(id => SPELLS[id].learn[m.role] <= m.level);
 
 export function gainXp(member, xp) {

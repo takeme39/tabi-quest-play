@@ -53,7 +53,23 @@ export const GEAR = {
   lotusbead:{ name: 'はすの実のお守り', slot: 'charm', power: 22, price: 1900, sell: 950, from: 3, guard: 'poison', note: '毒を防ぐ' },
   snowglass:{ name: '雪めがね', slot: 'charm', power: 27, price: 3000, sell: 1500, from: 4, guard: 'sleep', note: '眠りを防ぐ' },
   prism:    { name: '光のしずく', slot: 'charm', power: 33, price: 4600, sell: 2300, from: 5, guard: 'blind', note: '目つぶしを防ぐ' },
+  // めずらしい物。店に並ばず、売れない。fx の種類だけを core が知っている
+  sandal:   { name: '黄金のサンダル', slot: 'charm', power: 4, price: 0, sell: 0, from: 9, rare: 'egypt', fx: { walk: .01 }, note: '歩くとHPが少しずつ戻る' },
+  cateye:   { name: 'ネコの目の石', slot: 'charm', power: 4, price: 0, sell: 0, from: 9, rare: 'egypt', by: 'cat', fx: { crit: .2 }, note: 'すごい手ごたえが出やすい' },
+  diamond:  { name: '砂のダイヤ', slot: 'charm', power: 10, price: 0, sell: 0, from: 9, rare: 'namibia', fx: { gold: 1.5 }, note: '戦いでもらうお金が1.5倍' },
+  plume:    { name: 'ダチョウの羽かざり', slot: 'charm', power: 10, price: 0, sell: 0, from: 9, rare: 'namibia', by: 'ostrich', fx: { first: true }, note: 'いつも敵より先に動ける' },
+  suncoin:  { name: '太陽のコイン', slot: 'charm', power: 16, price: 0, sell: 0, from: 9, rare: 'peru', fx: { xp: 1.25 }, note: '全員の経験値が1.25倍' },
+  claw:     { name: 'ピューマのつめ', slot: 'charm', power: 16, price: 0, sell: 0, from: 9, rare: 'peru', by: 'puma', fx: { twice: .25 }, note: 'ときどき2回こうげき' },
+  smile:    { name: 'ほほえみの石', slot: 'charm', power: 22, price: 0, sell: 0, from: 9, rare: 'cambodia', fx: { thrift: .7 }, note: '呪文のMPが3割へる' },
+  bellfoot: { name: 'ゾウの足かざり', slot: 'charm', power: 22, price: 0, sell: 0, from: 9, rare: 'cambodia', by: 'elephant', fx: { tough: .85 }, note: '受けるダメージが少しへる' },
+  curtain:  { name: 'オーロラのかけら', slot: 'charm', power: 27, price: 0, sell: 0, from: 9, rare: 'alaska', guard: 'all', note: '毒・眠り・目つぶしを防ぐ' },
+  goldscale:{ name: '金のうろこ', slot: 'charm', power: 27, price: 0, sell: 0, from: 9, rare: 'alaska', by: 'salmon', fx: { regen: .04 }, note: '戦いのあいだHPが戻る' },
+  skymirror:{ name: '空のかがみ', slot: 'charm', power: 33, price: 0, sell: 0, from: 9, rare: 'bolivia', fx: { dodge: .15 }, note: 'ときどき攻撃をかわす' },
+  whistle:  { name: '機関車の汽笛', slot: 'charm', power: 33, price: 0, sell: 0, from: 9, rare: 'bolivia', by: 'train', fx: { last: true }, note: '戦いで1度だけふみとどまる' },
 };
+// めずらしい物が出る確率。chest 宝箱1つごと / drop 落とす敵に勝つごと。もう見つけた物は出ない
+export const RARE = { chest: .05, drop: .1 };
+export const RARES = Object.keys(GEAR).filter(id => GEAR[id].rare);
 export const SLOTS = { weapon: '武器', armor: '防具', charm: 'お守り' };
 
 // learn: おぼえるレベル。hero 主人公 / mate 相棒

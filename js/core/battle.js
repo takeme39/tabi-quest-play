@@ -1,7 +1,7 @@
 // コマンド戦闘。全員ぶんの命令で1巡を計算し、起きたことを順番どおりの events で返す。
 import { ENEMIES } from '../data/countries.js';
-import { ITEMS, SPELLS } from '../data/items.js';
-import { heroStats, gainXp, spellsOf } from './hero.js';
+import { ITEMS, SPELLS, GEAR, RARE, RARES } from '../data/items.js';
+import { heroStats, gainXp, spellsOf, costOf } from './hero.js';
 import { makeRng } from './rng.js';
 
 const LETTER = ['A', 'B', 'C'];
@@ -73,18 +73,19 @@ export function battleTurn(game, cmds) {
   const say = (text, x = {}) => events.push({ text, party: party.map(m => ({ hp: m.hp, mp: m.mp })), foes: b.enemies.map(e => e.hp), ...x });
   const alive = () => b.enemies.map((e, i) => ({ ...e, i })).filter(e => e.hp > 0), living = () => party.map((_, i) => i).filter(i => party[i].hp > 0);
   const strike = (i, n, crit) => { const e = b.enemies[i]; e.hp = Math.max(0, e.hp - n); say(`${e.name}に${n}のダメージ！`, { hit: i, n, crit }); if (!e.hp) say(`${e.name}をやっつけた！`, { down: i }); };
-  const wound = (i, n, text) => { const m = party[i]; m.hp = Math.max(0, m.hp - n); say(text, { hurt: n, who: i }); if (!m.hp) { b.st[i] = noAil(); say(`${m.name}は倒れた……`, { fell: i }); } };
+  const wound = (i, n, text) => { const m = party[i], keep = S[i].fx.last && n >= m.hp && m.hp > 1 && !b.held?.includes(i); m.hp = keep ? 1 : Math.max(0, m.hp - n); say(text, { hurt: n, who: i }); if (keep) { b.held = [...(b.held ?? []), i]; return say(`${m.name}はふみとどまった！`, { heal: 1, who: i }); } if (!m.hp) { b.st[i] = noAil(); say(`${m.name}は倒れた……`, { fell: i }); } };
   const c = {
     say, living, up: i => party[i].hp > 0, nameOf: i => party[i].name,
     aim: () => { const l = living(); return l.length > 1 ? rng.weighted(l.map(i => [i, party[i].role === 'hero' ? 3 : 2])) : l[0]; },
     hurt(e, i, k) {
-      const n = Math.max(1, Math.round(damage(rng, ENEMIES[e.id].atk, S[i].def) * k * (b.buff.def ? .65 : 1) * (cmds[i]?.type === 'guard' && !b.st[i].sleep ? .45 : 1)));
+      if (S[i].fx.dodge && !b.st[i].sleep && rng.chance(S[i].fx.dodge)) return say(`${party[i].name}はひらりとかわした！`);
+      const n = Math.max(1, Math.round(damage(rng, ENEMIES[e.id].atk, S[i].def) * k * (b.buff.def ? .65 : 1) * (S[i].fx.tough ?? 1) * (cmds[i]?.type === 'guard' && !b.st[i].sleep ? .45 : 1)));
       if (b.st[i].sleep && rng.chance(.5)) b.st[i].sleep = 0;
       wound(i, n, `${party[i].name}は${n}のダメージを受けた。`);
     },
     ail(i, kind, p) {
       const m = party[i];
-      if (S[i].guard === kind) return say(`お守りが${m.name}を守った！`);
+      if (S[i].guard === kind || S[i].guard === 'all') return say(`お守りが${m.name}を守った！`);
       if (b.st[i][kind] || !rng.chance(p)) return say(`${m.name}には効かなかった。`);
       b.st[i][kind] = { poison: true, sleep: 2, blind: 4 }[kind];
       say({ poison: `${m.name}は毒を受けた！`, sleep: `${m.name}は眠ってしまった！`, blind: `${m.name}は目が見えにくくなった！` }[kind], { ail: kind, who: i });
@@ -110,13 +111,16 @@ export function battleTurn(game, cmds) {
   function memberActs(i) {
     const m = party[i], st = b.st[i], cmd = cmds[i] ?? { type: 'attack' };
     if (st.sleep) { st.sleep--; return say(st.sleep ? `${m.name}は眠っている……` : `${m.name}は目をさました！`); }
-    if (cmd.type === 'spell' && m.mp >= SPELLS[cmd.id].mp) { const s = SPELLS[cmd.id]; m.mp -= s.mp; say(`${m.name}は${s.name}をとなえた！`, { cast: true }); return effect(s.effect, i, cmd); }
+    if (cmd.type === 'spell' && m.mp >= costOf(m, cmd.id)) { const s = SPELLS[cmd.id]; m.mp -= costOf(m, cmd.id); say(`${m.name}は${s.name}をとなえた！`, { cast: true }); return effect(s.effect, i, cmd); }
     if (cmd.type === 'item' && items[cmd.id] > 0) { items[cmd.id]--; say(`${m.name}は${ITEMS[cmd.id].name}を使った。`); return effect(ITEMS[cmd.id].effect, i, cmd); }
     if (cmd.type === 'guard') return;
-    const t = target(cmd); // 道具が先に無くなっていたら、代わりに攻撃する
-    say(`${m.name}のこうげき！`, { swing: t });
+    swing(i, cmd); // 道具が先に無くなっていたら、代わりに攻撃する
+    if (S[i].fx.twice && alive().length && rng.chance(S[i].fx.twice)) swing(i, cmd, 'もう1度こうげき！');
+  }
+  function swing(i, cmd, text = `${party[i].name}のこうげき！`) {
+    const t = target(cmd), st = b.st[i]; say(text, { swing: t });
     if (rng.chance(st.blind ? .5 : .04)) return say('こうげきは外れた。', { miss: t });
-    const crit = rng.chance(1 / 16); if (crit) say('すごい手ごたえ！');
+    const crit = rng.chance(S[i].fx.crit ?? 1 / 16); if (crit) say('すごい手ごたえ！');
     strike(t, Math.round((crit ? S[i].atk * .9 : damage(rng, S[i].atk, ENEMIES[b.enemies[t].id].def)) * (b.buff.atk ? 1.35 : 1)), crit);
   }
   const foeActs = i => { const e = { ...b.enemies[i], i }, d = ENEMIES[e.id]; ACTS[!d.script ? rng.weighted(d.acts) : i ? d.script[b.turn % d.script.length] : now](c, e); };
@@ -127,13 +131,14 @@ export function battleTurn(game, cmds) {
     const top = Math.max(...alive().map(e => ENEMIES[e.id].spd)), mine = Math.max(...living().map(i => S[i].spd));
     say(`${party[living()[0]].name}${living().length > 1 ? 'たち' : ''}はにげだした！`);
     if (!b.boss && rng.chance(Math.min(.95, .6 + (mine - top) * .02 + b.runs * .2))) over = 'fled'; else { b.runs++; say('しかし回りこまれてしまった！'); }
-  } else for (const i of living()) { if (cmds[i]?.type === 'guard' && !b.st[i].sleep) say(`${party[i].name}は身をまもっている。`, { guard: i }); line.push({ me: i, v: cmds[i]?.type === 'item' ? 1e3 : roll(S[i].spd) }); } // 道具は先に使える
+  } else for (const i of living()) { if (cmds[i]?.type === 'guard' && !b.st[i].sleep) say(`${party[i].name}は身をまもっている。`, { guard: i }); line.push({ me: i, v: cmds[i]?.type === 'item' ? 1e3 : S[i].fx.first ? 900 + S[i].spd : roll(S[i].spd) }); } // 道具は先に使える
   for (const { foe, me } of line.sort((a, z) => z.v - a.v)) {
     if (over || !living().length || !alive().length) break;
     if (foe !== undefined) { if (b.enemies[foe].hp > 0) foeActs(foe); } else if (party[me].hp > 0) memberActs(me);
   }
   if (!over && alive().length) for (const i of living()) {
     if (b.st[i].poison) { const n = Math.max(1, Math.round(S[i].maxHp * .05)); wound(i, n, `${party[i].name}は毒で${n}のダメージ。`); }
+    if (S[i].fx.regen && party[i].hp > 0 && party[i].hp < S[i].maxHp) { const n = Math.min(S[i].maxHp - party[i].hp, Math.round(S[i].maxHp * S[i].fx.regen)); party[i].hp += n; say(`${party[i].name}のHPが${n}戻った。`, { heal: n, who: i, quick: true }); }
     if (b.st[i].blind && --b.st[i].blind === 0) say(`${party[i].name}の目が見えるようになった。`);
   }
   for (const k of ['atk', 'def']) if (b.buff[k] && --b.buff[k] === 0 && alive().length && living().length) say(k === 'atk' ? '追い風がやんだ。' : '影が消えた。');
@@ -143,7 +148,7 @@ export function battleTurn(game, cmds) {
   let next = { ...game, party, items, battle: b, seed: rng.state() };
   if (!living().length) { say(party.length > 1 ? 'みんな力つきてしまった……' : `${party[0].name}は力つきた……`, { dead: true }); over = 'lost'; } else if (!alive().length) over = 'won';
   if (over === 'won') {
-    const sum = k => b.enemies.reduce((n, e) => n + ENEMIES[e.id][k], 0), xp = sum('xp'), gold = sum('gold');
+    const sum = k => b.enemies.reduce((n, e) => n + ENEMIES[e.id][k], 0) * Math.max(...S.map(s => s.fx[k] ?? 1)), xp = Math.round(sum('xp')), gold = Math.round(sum('gold'));
     for (const m of party) if (!m.hp) m.hp = 1; // 倒れた仲間も、勝てば起き上がる
     say(`勝った！ 経験値${xp}と${gold}Gを手に入れた。`, { win: true });
     party.forEach((m, i) => {
@@ -154,6 +159,9 @@ export function battleTurn(game, cmds) {
       }
     });
     next = { ...next, party: [...party], gold: game.gold + gold };
+    // 決まった敵が、まれに落とす
+    const rare = RARES.find(id => GEAR[id].by && b.enemies.some(e => e.id === GEAR[id].by) && !game.found.includes(id));
+    if (rare && rng.chance(RARE.drop)) { next = { ...next, seed: rng.state(), bag: [...next.bag, rare], found: [...next.found, rare] }; say(`${b.enemies.find(e => e.id === GEAR[rare].by).name}が、何か落とした……`, { rare }); }
   }
   return { game: next, events, over };
 }
@@ -164,7 +172,7 @@ export function autoCommands(g, low = .38) {
   const cmds = g.party.map(() => null), order = g.party.map((_, i) => i).sort((a, z) => (g.party[a].role === 'mate' ? 0 : 1) - (g.party[z].role === 'mate' ? 0 : 1));
   for (const i of order) {
     if (!canAct(g, i)) continue;
-    const m = g.party[i], know = spellsOf(m).filter(id => SPELLS[id].mp <= m.mp), hurt = g.party.map((_, k) => k).filter(k => g.party[k].hp > 0 && plan[k] < S[k].maxHp * low).sort((x, y) => plan[x] / S[x].maxHp - plan[y] / S[y].maxHp);
+    const m = g.party[i], know = spellsOf(m).filter(id => costOf(m, id) <= m.mp), hurt = g.party.map((_, k) => k).filter(k => g.party[k].hp > 0 && plan[k] < S[k].maxHp * low).sort((x, y) => plan[x] / S[x].maxHp - plan[y] / S[y].maxHp);
     const fallen = g.party.findIndex(x => x.hp <= 0); if (fallen >= 0 && know.includes('wake')) { cmds[i] = { type: 'spell', id: 'wake', ally: fallen }; continue; } if (fallen >= 0 && b.boss && items.soup > 0) { cmds[i] = { type: 'item', id: 'soup', ally: fallen }; items.soup--; continue; }
     if (hurt.length > 1 && (know.includes('dawn') || know.includes('lake'))) { const id = know.includes('dawn') ? 'dawn' : 'lake'; cmds[i] = { type: 'spell', id }; plan.forEach((_, k) => { plan[k] += SPELLS[id].effect.healAll; }); continue; }
     if (hurt.length) {

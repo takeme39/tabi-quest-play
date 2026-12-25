@@ -1,17 +1,17 @@
 // 進行。状態は1つの素のJSONで、どの関数も書き換えずに新しい状態を返す。
 import { COUNTRIES, COUNTRY_ORDER } from '../data/countries.js';
-import { ITEMS, GEAR, SPELLS, MAX_ITEM } from '../data/items.js';
+import { ITEMS, GEAR, SPELLS, MAX_ITEM, RARE, RARES } from '../data/items.js';
 import { TOWN } from '../data/town.js';
 import { makeRng } from './rng.js';
 import { generateFloor, FLOW, SWITCH, press } from './dungeon.js';
-import { heroStats, makeMember } from './hero.js';
+import { heroStats, makeMember, costOf } from './hero.js';
 import { startBattle } from './battle.js';
 
 export const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const WALK = { town: new Set(['.', ',', ':']), dungeon: new Set(['.', ',', '>', 'u', 'd', 'l', 'r', 'i', 's', 't', 'p']) };
 
 export function newGame(name, seed, mateName = 'あいぼう') {
-  return { seed: seed >>> 0, party: [makeMember('hero', name)], mateName, gold: 40, items: { dates: 3, torch: 1 }, bag: [], cleared: [], stamps: {}, count: { steps: 0, battles: 0, lost: 0, trips: {} }, ended: false, news: false, ended2: false, heard: {}, place: { kind: 'town', ...TOWN.start }, battle: null };
+  return { seed: seed >>> 0, party: [makeMember('hero', name)], mateName, gold: 40, items: { dates: 3, torch: 1 }, bag: [], cleared: [], stamps: {}, count: { steps: 0, battles: 0, lost: 0, trips: {} }, ended: false, news: false, ended2: false, heard: {}, found: [], place: { kind: 'town', ...TOWN.start }, battle: null };
 }
 // 版2（主人公1人だけ）のセーブを、今の形に直す
 export function fromV2(g) {
@@ -27,6 +27,8 @@ export function fromV3(g) {
   const heard = Object.fromEntries(Object.keys(g.count.trips).map(id => [id, 99]));
   return { ...g, news: false, ended2: false, heard, place: g.place.kind === 'dungeon' ? { ...g.place, ghosts: [] } : g.place };
 }
+// 版4のセーブに、めずらしい物の記録を足す
+export const fromV4 = g => g && { ...g, found: [] };
 export const PART1 = 3; // 第1部の国の数
 export const mateWaiting = g => g.party.length === 1 && g.cleared.length > 0;
 export function joinMate(g, name) {
@@ -76,6 +78,7 @@ export function enterCountry(g, country) {
 }
 export const descend = g => toFloor(g, g.place.country, g.place.floor + 1, g.place.light);
 
+export const takeRare = (g, id) => ({ ...g, bag: [...g.bag, id], found: [...g.found, id] });
 function give(g, prize) {
   if (prize.gold) return { g: { ...g, gold: g.gold + prize.gold }, text: `${prize.gold}Gを見つけた！` };
   if (prize.item) {
@@ -102,8 +105,9 @@ export function stepField(g, dir) {
   const chest = p.chests.find(c => c.x === x && c.y === y);
   if (chest && chestBlocks(p, chest)) {
     if (chest.open) return stay({ k: 'bump' });
-    const rng = makeRng(g.seed), got = give({ ...g, seed: 0 }, rng.weighted(chest.nook ? COUNTRIES[p.country].nook : COUNTRIES[p.country].loot[p.floor]));
-    return { game: { ...got.g, seed: rng.state(), place: { ...p, chests: p.chests.map(c => c === chest ? { ...c, open: true } : c) } }, events: [{ k: 'chest', text: got.text }] };
+    const rng = makeRng(g.seed), rare = RARES.find(id => GEAR[id].rare === p.country && !GEAR[id].by && !g.found.includes(id));
+    const got = rare && rng.chance(RARE.chest) ? { g: takeRare(g, rare), text: `${GEAR[rare].name}を手に入れた！`, rare } : give({ ...g, seed: 0 }, rng.weighted(chest.nook ? COUNTRIES[p.country].nook : COUNTRIES[p.country].loot[p.floor]));
+    return { game: { ...got.g, seed: rng.state(), place: { ...p, chests: p.chests.map(c => c === chest ? { ...c, open: true } : c) } }, events: [{ k: 'chest', text: got.text, rare: got.rare }] };
   }
   // 回復の泉。1回だけ使え、使うと枯れる
   if (p.spring && p.spring.x === x && p.spring.y === y) return p.spring.dry || rested(g) ? stay({ k: 'spring', used: false, dry: !!p.spring.dry }) : { game: { ...g, party: healed(g.party), place: { ...p, spring: { ...p.spring, dry: true } } }, events: [{ k: 'spring', used: true }] };
@@ -143,7 +147,9 @@ export function stepField(g, dir) {
     }
   });
   let rows = p.rows; if (SWITCH[tile]) { rows = press(rows, tile); events.push({ k: 'switch', more: /[gh]/.test(rows.join('')) }); }
-  const game = { ...g, seed: rng.state(), count: { ...g.count, steps: g.count.steps + 1 }, place: look({ ...p, rows, x, y, light, foes, rocks, back: { x: p.x, y: p.y, dir } }) };
+  // 歩くとHPが戻るお守り。5歩ごと
+  const party = (g.count.steps + 1) % 5 ? g.party : g.party.map(m => { const s = heroStats(m); return s.fx.walk && m.hp > 0 && m.hp < s.maxHp ? { ...m, hp: Math.min(s.maxHp, m.hp + Math.max(1, Math.round(s.maxHp * s.fx.walk))) } : m; });
+  const game = { ...g, party, seed: rng.state(), count: { ...g.count, steps: g.count.steps + 1 }, place: look({ ...p, rows, x, y, light, foes, rocks, back: { x: p.x, y: p.y, dir } }) };
   if (hit >= 0) { const m = meet(game, hit); return { game: m.game, events: [...events, ...m.events] }; }
   if (tile === '>') events.push({ k: 'stairs' });
   return { game, events };
@@ -200,7 +206,7 @@ export const owned = (g, id) => g.bag.filter(b => b === id).length + g.party.fil
 function full(g, id) { return owned(g, id) >= g.party.length; }
 export function buyGear(g, id) { return g.gold < GEAR[id].price || full(g, id) ? null : { ...g, gold: g.gold - GEAR[id].price, bag: [...g.bag, id] }; }
 const without = (bag, id) => { const i = bag.indexOf(id); return [...bag.slice(0, i), ...bag.slice(i + 1)]; };
-export function sellGear(g, id) { return !g.bag.includes(id) ? null : { ...g, gold: g.gold + GEAR[id].sell, bag: without(g.bag, id) }; }
+export function sellGear(g, id) { return !g.bag.includes(id) || GEAR[id].rare ? null : { ...g, gold: g.gold + GEAR[id].sell, bag: without(g.bag, id) }; }
 export function equip(g, id, who = 0) {
   if (!g.bag.includes(id)) return null;
   const slot = GEAR[id].slot, old = g.party[who].gear[slot];
@@ -209,8 +215,8 @@ export function equip(g, id, who = 0) {
 // 移動中に使う道具と呪文。caster 呪文を使う人 / ally 相手
 export function useInField(g, kind, id, ally = 0, caster = 0) {
   const it = (kind === 'item' ? ITEMS : SPELLS)[id], e = it.effect, S = g.party.map(heroStats), party = g.party.map(m => ({ ...m }));
-  if (it.battle || (kind === 'item' ? !(g.items[id] > 0) : party[caster].mp < it.mp)) return null;
-  if (kind === 'spell') party[caster].mp -= it.mp;
+  if (it.battle || (kind === 'item' ? !(g.items[id] > 0) : party[caster].mp < costOf(party[caster], id))) return null;
+  if (kind === 'spell') party[caster].mp -= costOf(party[caster], id);
   const paid = { ...g, party, items: kind === 'item' ? { ...g.items, [id]: g.items[id] - 1 } : g.items }, m = party[ally], who = g.party.length > 1 ? `${m?.name}の` : '';
   const heal = (i, n) => { const v = Math.min(S[i].maxHp - party[i].hp, n); party[i].hp += v; return v; };
   if (e.healAll) return party.every((x, i) => x.hp >= S[i].maxHp) ? null : (party.forEach((_, i) => heal(i, e.healAll)), { game: paid, text: '全員のHPが回復した。' });

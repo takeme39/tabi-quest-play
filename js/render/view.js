@@ -138,6 +138,16 @@ export function createView(canvas, frame) {
     if (fx.hurt && age < 140) { ctx.fillStyle = 'rgba(244,244,238,.5)'; ctx.fillRect(0, 0, W, H); }
   }
 
+  // めずらしい物。後ろを暗くして、光のすじと、色つきの絵を出す
+  function treasure(name, age) {
+    const W = size.lw, H = size.lh, k = Math.min(1, age / 500), X = W >> 1, Y = Math.round(H * .35), w = Math.round(64 * (age < 250 ? age / 250 * 1.2 : age < 400 ? 1.2 - (age - 250) / 150 * .2 : 1) / 16) * 16;
+    ctx.fillStyle = `rgba(28,28,30,${.78 * k})`; ctx.fillRect(0, 0, W, H);
+    for (let i = 0; i < 12; i++) { const t = i / 12 * Math.PI * 2 + age / 2600; ctx.fillStyle = i % 2 ? '#ffd23f' : '#fff6c8'; for (let r = 30; r < 30 + 46 * k; r += 5) if ((r / 5 + i) % 3 | 0) ctx.fillRect(Math.round(X + Math.cos(t) * r), Math.round(Y + Math.sin(t) * r), 2, 2); }
+    if (w) ctx.drawImage(sprite(name, COLORS[name]), X - (w >> 1), Y - (w >> 1) + (age > 500 ? Math.round(Math.sin(age / 420) * 2) : 0), w, w);
+  }
+  // 一覧に出す絵。まだの物は影だけ
+  function icon(name, got) { const s = sprite(name, got ? COLORS[name] : Array(4).fill(GRAY[1])), c = document.createElement('canvas'); c.width = c.height = 16; c.getContext('2d').drawImage(s, 0, 0); return c; }
+
   // 色が中央から広がる。draw(color) を白黒と色の2回呼び、円の内側だけ色の絵にする
   function spread(k, draw) {
     draw(false); if (k <= 0) return;
@@ -150,5 +160,5 @@ export function createView(canvas, frame) {
   // 時刻は場面の始まりから数える。らくだが必ず画面の中から歩き出すように
   let from = 0, seen = -1e9;
   const vista = (kind, time, color) => { if (time - seen > 1000) from = time; seen = time; drawVista(ctx, size.lw, size.lh, kind, time - from, color, sprite); };
-  return { resize, field, battle, spread, vista, size: () => size };
+  return { resize, field, battle, treasure, icon, spread, vista, size: () => size };
 }

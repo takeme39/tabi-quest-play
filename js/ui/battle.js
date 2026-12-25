@@ -2,8 +2,9 @@
 import { battleTurn, autoCommands, bossNext, canAct, BLASTS } from '../core/battle.js';
 import { endBattle } from '../core/game.js';
 import { ITEMS, SPELLS } from '../data/items.js';
+import { showRare } from './rare.js';
 import { COUNTRIES } from '../data/countries.js';
-import { spellsOf, heroStats } from '../core/hero.js';
+import { spellsOf, heroStats, costOf } from '../core/hero.js';
 
 const back = { id: '', label: 'もどる', back: true, wide: true };
 // 相手に仲間を選ぶ必要がある効き目か
@@ -31,7 +32,7 @@ export async function runBattle(app) {
       const c = await choose([{ id: 'attack', label: 'たたかう', main: true }, { id: 'spell', label: 'じゅもん', off: !spells.length }, { id: 'item', label: 'どうぐ', off: !items.length }, { id: 'guard', label: 'まもる' }, first ? { id: 'run', label: 'にげる', off: b.boss, careful: true } : { id: 'back', label: 'もどる', back: true }, { id: 'auto', label: 'オート', careful: true }]);
       if (c === 'run' || c === 'guard' || c === 'auto' || c === 'back') return c === 'auto' || c === 'back' ? c : { type: c };
       if (c === 'attack') { const t = await foe(); if (t !== null) return { type: 'attack', target: t }; }
-      if (c === 'spell') { ui.note('どの呪文？'); const id = await choose([...spells.map(x => ({ id: x, label: SPELLS[x].name, sub: `MP${SPELLS[x].mp} ${SPELLS[x].note}`, wide: true, off: SPELLS[x].mp > m.mp })), back]), cmd = id && await aim({ type: 'spell', id }, SPELLS[id].effect); if (cmd) return cmd; }
+      if (c === 'spell') { ui.note('どの呪文？'); const id = await choose([...spells.map(x => ({ id: x, label: SPELLS[x].name, sub: `MP${costOf(m, x)} ${SPELLS[x].note}`, wide: true, off: costOf(m, x) > m.mp })), back]), cmd = id && await aim({ type: 'spell', id }, SPELLS[id].effect); if (cmd) return cmd; }
       if (c === 'item') { ui.note('どの道具？'); const id = await choose([...items.map(x => ({ id: x, label: `${ITEMS[x].name} ×${left(x)}`, sub: ITEMS[x].note, wide: true })), back]), cmd = id && await aim({ type: 'item', id }, ITEMS[id].effect); if (cmd) return cmd; }
     }
   }
@@ -59,7 +60,8 @@ export async function runBattle(app) {
       app.show = { party: e.party, who: e.hurt || e.fell !== undefined || e.ail ? e.who ?? e.fell : null }; foes = e.foes; fx = { ...e, at: performance.now() }; if (e.dead || e.win || e.swing !== undefined || e.act !== undefined || e.cast) log = [];
       log.push(e.text); while (log.join('\n').split('\n').length > 3 && log.length > 1) log.shift(); ui.note(log.join('\n'), { tail: true });
       const s = e.hit !== undefined ? 'hit' : e.hurt ? 'hurt' : e.heal ? 'heal' : e.cast ? 'cast' : e.up ? 'up' : e.guard !== undefined ? 'guard' : e.win ? 'win' : e.dead ? 'lost' : null; if (e.win || e.dead) audio.music(null); if (s) audio.sfx(s);
-      if (e.up || e.dead) { log = []; await ui.say(e.text); } else await ui.wait((e.win || e.warn ? 1100 : e.act !== undefined || e.swing !== undefined || e.cast ? 400 : e.guard !== undefined ? 300 : 600) * fast());
+      if (e.up || e.dead) { log = []; await ui.say(e.text); } else await ui.wait((e.win || e.warn ? 1100 : e.act !== undefined || e.swing !== undefined || e.cast ? 400 : e.guard !== undefined ? 300 : e.quick ? 250 : 600) * fast());
+      if (e.rare) { log = []; await showRare(app, e.rare, app.draw); }
     }
     if (over === 'fled') { ui.note('うまくにげきれた！'); await ui.wait(700 * fast()); }
     if (auto && app.stopAuto) { auto = false; app.hint(''); }

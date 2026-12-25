@@ -9,6 +9,7 @@ import { createView } from './render/view.js';
 import { createWindows } from './ui/windows.js';
 import { runBattle } from './ui/battle.js';
 import { visit } from './ui/town.js';
+import { showRare } from './ui/rare.js';
 import { openMenu, passport, backup, el } from './ui/menu.js';
 
 const $ = id => document.getElementById(id);
@@ -75,7 +76,7 @@ const readDir = () => { const k = keyDir ?? keyFlick; keyFlick = null; return pa
 // ---- 歩いた結果 ----
 const SCENE = {
   door: ev => visit(app, ev.to),
-  chest: ev => { audio.sfx('chest'); return script(() => ui.say(ev.text)); },
+  chest: ev => { if (ev.rare) return script(() => showRare(app, ev.rare, time => view.field(app.g, { time, color: app.g.cleared.includes(app.g.place.country) }))); audio.sfx('chest'); return script(() => ui.say(ev.text)); },
   dark: () => script(() => ui.say('たいまつが消えた……')),
   stairs: () => script(async () => {
     ui.note(COUNTRIES[app.g.place.country].outdoor ? '奥へ続く道がある。' : '下へ続く階段がある。'); const last = app.g.place.floor === COUNTRIES[app.g.place.country].floors.length - 1;
