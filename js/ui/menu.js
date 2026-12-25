@@ -3,6 +3,7 @@ import * as G from '../core/game.js';
 import { ITEMS, GEAR, SPELLS, SLOTS } from '../data/items.js';
 import { COUNTRIES } from '../data/countries.js';
 import { heroStats, spellsOf, xpFor, MAX_LEVEL } from '../core/hero.js';
+import { VERSION } from '../data/version.js';
 import { importText } from '../save/codec.js';
 import { gearDiff } from './town.js';
 
@@ -57,7 +58,7 @@ export function passport(a, fresh) {
 async function settings(a) {
   const S = { all: 'あり', sfx: '効果音だけ', off: 'なし' }, next = { all: 'sfx', sfx: 'off', off: 'all' }, P = { ok: 'できている', ng: 'できない', wait: '確認中', off: 'なし', conflict: '別の続きがある' };
   for (;;) {
-    const st = a.store.status(); a.ui.note(`セーブ 端末: ${P[st.local]}\nセーブ クラウド: ${P[st.cloud]}\n歩いた数 ${a.g.count.steps}歩`);
+    const st = a.store.status(); a.ui.note(`セーブ 端末: ${P[st.local]}\nセーブ クラウド: ${P[st.cloud]}\n歩いた数 ${a.g.count.steps}歩\n${VERSION}`);
     const c = await a.ui.choose([{ id: 'sound', label: `音: ${S[a.settings.sound]}`, wide: true }, { id: 'fast', label: `戦闘の速さ: ${a.settings.fast ? '速い' : 'ふつう'}`, wide: true }, { id: 'backup', label: 'セーブの控え', wide: true }, back]);
     if (!c) return true;
     if (c === 'sound') a.setSettings({ sound: next[a.settings.sound] }); if (c === 'fast') a.setSettings({ fast: !a.settings.fast }); if (c === 'backup') await backup(a);

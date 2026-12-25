@@ -1,6 +1,7 @@
 import * as G from './core/game.js';
 import { heroStats } from './core/hero.js';
 import { COUNTRIES } from './data/countries.js';
+import { VERSION } from './data/version.js';
 import { PadTracker, bindPad } from './input/pad.js';
 import { createStore, localPlace, remotePlace } from './save/store.js';
 import { createAudio } from './audio/synth.js';
@@ -220,6 +221,7 @@ function fit() {
 new ResizeObserver(fit).observe($('screen')); fit();
 
 // ---- 起動 ----
+$('ver').textContent = VERSION;
 const make = (tag, text, cls, click) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; if (click) e.onclick = () => { audio.unlock(); click(e); }; return e; };
 function cover(text, ...body) { $('coverText').textContent = text; $('coverBody').replaceChildren(...body); }
 const SOUND = { all: '音: あり', sfx: '音: 効果音だけ', off: '音: なし' };

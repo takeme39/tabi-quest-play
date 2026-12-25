@@ -32,6 +32,7 @@ button, input { font: inherit; color: inherit; }
 #cover { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; text-align: center; background: var(--white); }
 #cover h1 { font-weight: 400; font-size: calc(var(--fs) * 2); line-height: 1.2; }
 #cover p { white-space: pre-line; }
+#cover #ver { position: absolute; top: 8px; right: 10px; font-size: var(--fs-s); line-height: 1; }
 #coverBody { display: grid; gap: 10px; width: min(100%, 260px); }
 #cover label { display: grid; gap: 2px; text-align: left; }
 #cover input, #sheet input { height: 48px; width: 100%; text-align: center; border: 3px solid var(--black); border-radius: 6px; background: #fff; font-size: var(--fs); -webkit-user-select: text; user-select: text; }
