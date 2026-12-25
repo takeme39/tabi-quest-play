@@ -2,6 +2,7 @@
 import { battleTurn, autoCommands, bossNext, canAct, BLASTS } from '../core/battle.js';
 import { endBattle } from '../core/game.js';
 import { ITEMS, SPELLS } from '../data/items.js';
+import { COUNTRIES } from '../data/countries.js';
 import { spellsOf, heroStats } from '../core/hero.js';
 
 const back = { id: '', label: 'もどる', back: true, wide: true };
@@ -11,7 +12,7 @@ export const forAlly = e => !!(e.heal || e.mp || e.cure || e.revive);
 export async function runBattle(app) {
   const { ui, audio } = app, fast = () => app.settings.fast ? .5 : 1;
   let auto = false, fx = {}, foes = app.g.battle.enemies.map(e => e.hp), scene = app.g;
-  app.hold(true); audio.sfx('battle'); audio.music(app.g.battle.boss ? 'boss' : 'battle'); app.show = {};
+  app.hold(true); audio.sfx('battle'); audio.music(app.g.battle.boss ? COUNTRIES[app.g.place.country].bossSong ?? 'boss' : 'battle'); app.show = {};
   app.draw = time => app.view.battle(scene, { time, now: performance.now(), foes, fx, color: scene.cleared.includes(scene.place.country), bottom: app.talkTop() });
   if (!app.g.battle.turn) { ui.note(`${app.g.battle.enemies.map(e => e.name).join('と\n')}があらわれた！`); await ui.wait(800 * fast()); }
 
@@ -21,7 +22,7 @@ export async function runBattle(app) {
     const left = id => (g.items[id] ?? 0) - picked.filter(c => c?.type === 'item' && c.id === id).length; // 先に選んだ人の分を引く
     const foe = async () => { if (alive.length === 1) return alive[0].i; ui.note('どの敵に？'); const t = await ui.choose([...alive.map(e => ({ id: e.i, label: e.name, wide: true })), { ...back, id: -1 }]); return t < 0 ? null : t; };
     const ally = async e => { if (!pair) return 0; ui.note('だれに？'); const t = await ui.choose([...g.party.map((x, k) => { const s = heroStats(x); return { id: k, label: x.name, sub: x.hp ? `HP ${x.hp}/${s.maxHp} MP ${x.mp}/${s.maxMp}` : '倒れている', wide: true, off: e.revive ? x.hp > 0 : x.hp <= 0 }; }), { ...back, id: -1 }]); return t < 0 ? null : t; };
-    const aim = async (cmd, e) => { if (forAlly(e)) { const t = await ally(e); return t === null ? null : { ...cmd, ally: t }; } if (e.damage) { const t = await foe(); return t === null ? null : { ...cmd, target: t }; } return cmd; };
+    const aim = async (cmd, e) => { if (forAlly(e)) { const t = await ally(e); return t === null ? null : { ...cmd, ally: t }; } if (e.damage || e.strike) { const t = await foe(); return t === null ? null : { ...cmd, target: t }; } return cmd; };
     for (;;) {
       const next = bossNext(b), ail = [st.poison && '毒', st.blind && '目つぶし'].filter(Boolean).join('・');
       ui.note(`${ail ? `【${ail}】` : ''}${pair ? `${m.name}は` : ''}どうする？${BLASTS.has(next) ? '\n大わざが来る！' : ''}`);
@@ -55,7 +56,7 @@ export async function runBattle(app) {
     let log = [];
     for (const e of r.events) {
       app.show = { party: e.party, who: e.hurt || e.fell !== undefined || e.ail ? e.who ?? e.fell : null }; foes = e.foes; fx = { ...e, at: performance.now() }; if (e.dead || e.win || e.swing !== undefined || e.act !== undefined || e.cast) log = [];
-      log.push(e.text); while (log.join('\n').split('\n').length > 3 && log.length > 1) log.shift(); ui.note(log.join('\n'));
+      log.push(e.text); while (log.join('\n').split('\n').length > 3 && log.length > 1) log.shift(); ui.note(log.join('\n'), { tail: true });
       const s = e.hit !== undefined ? 'hit' : e.hurt ? 'hurt' : e.heal ? 'heal' : e.cast ? 'cast' : e.up ? 'up' : e.guard !== undefined ? 'guard' : e.win ? 'win' : e.dead ? 'lost' : null; if (e.win || e.dead) audio.music(null); if (s) audio.sfx(s);
       if (e.up || e.dead) { log = []; await ui.say(e.text); } else await ui.wait((e.win || e.warn ? 1100 : e.act !== undefined || e.swing !== undefined || e.cast ? 400 : e.guard !== undefined ? 300 : 600) * fast());
     }

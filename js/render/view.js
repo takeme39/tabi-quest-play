@@ -1,7 +1,7 @@
 import { SPRITES, BIG, GRAY, COLORS, TOWN_COLORS, THEMES } from '../data/sprites.js';
 import { TOWN } from '../data/town.js';
 import { ENEMIES, COUNTRIES } from '../data/countries.js';
-import { DIRS, rowsOf, visible } from '../core/game.js';
+import { DIRS, rowsOf, visible, peopleOf } from '../core/game.js';
 import { drawVista } from './vista.js';
 
 export const TILE = 16;
@@ -12,6 +12,7 @@ export function computeLayout(w, h, dpr) {
   return { scale, lw: Math.ceil(w * dpr / scale), lh: Math.ceil(h * dpr / scale) };
 }
 const TOWN_TILE = { '#': 'tree', '~': 'water', '.': 'grass', ',': 'flower', ':': 'path', r: 'roof', w: 'wall', I: 'doorI', S: 'doorS', G: 'doorG', A: 'doorA', i: 'emblemI', s: 'emblemS', g: 'emblemG', a: 'emblemA' };
+const OVER = { g: 'root', h: 'root', s: 'plate', t: 'plate', p: 'plateDown' }; // 床に重ねる物
 const family = name => COLORS[name] ? name : name.replace(/-.*/, '').replace(/^(door|emblem).$/, '$1').replace('chestOpen', 'chest').replace(/2$/, '');
 export const foeSprite = id => ENEMIES[id].sprite ?? id;
 
@@ -54,13 +55,15 @@ export function createView(canvas, frame) {
       if (town) { const n = TOWN_TILE[rows[ty]?.[tx] ?? '#']; put(n === 'water' && slow ? 'water2' : n, tx * TILE, ty * TILE); continue; }
       const ch = rows[ty]?.[tx], X = tx * TILE, Y = ty * TILE, here = o => o && o.x === tx && o.y === ty;
       if (ch === undefined) { if (!COUNTRIES[p.country].dark) put(theme.top, X, Y); continue; } if (p.seen[ty * w + tx] !== '1') continue;
-      put(ch === '>' ? 'stairs' : 'udlr'.includes(ch) ? `flow-${ch}${Math.floor(time / 130) % 4}` : ch !== '#' ? theme.floor : rows[ty + 1]?.[tx] && rows[ty + 1][tx] !== '#' ? theme.face : theme.top, X, Y);
-      const c = p.chests.find(here); if (c) put(c.open ? 'chestOpen' : 'chest', X, Y);
+      put(ch === '>' ? 'stairs' : 'udlr'.includes(ch) ? `flow-${ch}${Math.floor(time / 130) % 4}` : ch === 'i' ? 'ice' : ch !== '#' ? theme.floor : rows[ty + 1]?.[tx] && rows[ty + 1][tx] !== '#' ? theme.face : theme.top, X, Y);
+      if (OVER[ch]) put(OVER[ch], X, Y);
+      const c = p.chests.find(here), gh = p.ghosts.find(here); if (gh) put(gh.kind, X, Y); if (c) put(c.open ? 'chestOpen' : 'chest', X, Y);
       if (here(p.spring)) put(p.spring.dry ? 'springDry' : 'spring', X, Y - (p.spring.dry ? 0 : slow));
       if (p.rocks.some(here)) put('boulder', X, Y);
       if (!visible(p, tx, ty)) { ctx.fillStyle = mist ? 'rgba(244,244,238,.66)' : 'rgba(28,28,30,.72)'; ctx.fillRect(X - cx, Y - cy, TILE, TILE); } // 見たことがある場所は薄く残す
     }
-    if (town) { for (const t of TOWN.people) put(t.sprite === 'cat' && slow ? 'cat2' : t.sprite, t.x * TILE, t.y * TILE); if (g.party.length === 1 && g.cleared.length) put('mate-up-0', TOWN.mate.x * TILE, TOWN.mate.y * TILE); }
+    if (!town && theme.scene === 'mirror') reflections();
+    if (town) { for (const t of peopleOf(g)) put(t.sprite === 'cat' && slow ? 'cat2' : t.sprite, t.x * TILE, t.y * TILE); if (g.party.length === 1 && g.cleared.length) put('mate-up-0', TOWN.mate.x * TILE, TOWN.mate.y * TILE); }
     else {
       p.foes.forEach((f, i) => {
         const o = foesFrom?.[i] ?? f, x = Math.round((o.x + (f.x - o.x) * walk) * TILE), y = Math.round((o.y + (f.y - o.y) * walk) * TILE);
@@ -68,17 +71,42 @@ export function createView(canvas, frame) {
         // 暗がりや霧の中の敵は、近くにいれば目だけが見える。見えない敵に理不尽にぶつからないように
         else if (Math.hypot(f.x - p.x, f.y - p.y) < 7 && Math.floor(time / 180 + i * 7) % 17) { ctx.fillStyle = GRAY[mist ? 3 : 0]; ctx.fillRect(x + 4 - cx, y + 7 - cy, 2, 2); ctx.fillRect(x + 10 - cx, y + 7 - cy, 2, 2); }
       });
-      if (p.boss) ctx.drawImage(sprite(COUNTRIES[p.country].boss.id, palette(COUNTRIES[p.country].boss.id, color)), p.boss.x * TILE - 8 - cx, p.boss.y * TILE - 16 - cy);
+      if (p.boss) ctx.drawImage(sprite(foeSprite(COUNTRIES[p.country].boss.id), palette(foeSprite(COUNTRIES[p.country].boss.id), color)), p.boss.x * TILE - 8 - cx, p.boss.y * TILE - 16 - cy);
+    }
+    // 水面に映った影。まぼろしは映らない。これが見分ける手がかり
+    function reflections() {
+      const flip = (n, x, y, a = .42) => { if (rows[Math.floor((y + 8) / TILE)]?.[Math.floor((x + 8) / TILE)] === '#') return; ctx.save(); ctx.globalAlpha = a; ctx.translate(0, y - cy + TILE); ctx.scale(1, -1); ctx.drawImage(sprite(n, palette(n, color)), x - cx, 0); ctx.restore(); }, wob = Math.floor(time / 400) % 2;
+      const sy = rows.findIndex(r => r.includes('>')); if (sy >= 0) flip('stairs', rows[sy].indexOf('>') * TILE, (sy + 1) * TILE + wob, .5);
+      for (const c of p.chests) flip(c.open ? 'chestOpen' : 'chest', c.x * TILE, (c.y + 1) * TILE - 2 + wob, .5); if (p.spring) flip(p.spring.dry ? 'springDry' : 'spring', p.spring.x * TILE, (p.spring.y + 1) * TILE - 2 + wob, .5);
+      p.foes.forEach((f, i) => { const o = foesFrom?.[i] ?? f; flip(foeSprite(f.ids[0]), Math.round((o.x + (f.x - o.x) * walk) * TILE), Math.round((o.y + (f.y - o.y) * walk) * TILE) + 14 + wob, .3); }); flip('hero-down-0', px, py + 13 + wob, .3);
     }
     const foot = walk < .5 ? 1 + (g.count.steps % 2) : 0, me = () => put(`hero-${p.dir}-${foot}`, px, py - 2);
     const mate = () => { if (g.party.length < 2 || !p.back) return; const o = mateFrom ?? p.back; put(`mate-${p.back.dir}-${foot}`, Math.round((o.x + (p.back.x - o.x) * walk) * TILE), Math.round((o.y + (p.back.y - o.y) * walk) * TILE) - 2); };
     if (p.back && p.back.y > p.y) { me(); mate(); } else { mate(); me(); }
   }
 
+  // 第2部の戦闘の背景
+  function scene(kind, W, hz, color, T) {
+    const fill = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); }, pick = (c, n) => color ? c : GRAY[n];
+    if (kind === 'jungle') {
+      fill(pick('#f4dcc8', 0), -4, 0, W + 8, hz); for (const [x, h] of [[.5, .72], [.28, .5], [.72, .5]]) for (let y = 0; y < hz * h; y++) { const q = 3 + Math.floor(y / 6) * 2.2; fill(pick(y % 6 === 5 ? '#b08a9a' : '#d0a8b0', 1), W * x - q, hz - hz * h + y, q * 2, 1); }
+      for (let x = -4; x < W + 4; x += 1) { const h = hz * (.2 + .07 * Math.sin(x / 7) + .05 * Math.sin(x / 3)); fill(T[2], x, hz - h, 1, h); }
+      for (const x of [.04, .94]) { fill(T[3], W * x - 5, 0, 10, hz); fill(T[2], W * x - 3, 0, 4, hz); } for (let x = -4; x < W + 4; x += 1) fill(T[(x + 40) % 7 ? 2 : 1], x, 0, 1, hz * (.1 + .05 * Math.sin(x / 5) + .03 * Math.sin(x / 2)));
+    } else if (kind === 'snow') {
+      fill(pick('#14305c', 2), -4, 0, W + 8, hz); if (color) for (let x = -4; x < W + 4; x++) { const y = hz * (.2 + .1 * Math.sin(x / 19) + .04 * Math.sin(x / 7)); ctx.globalAlpha = .55; fill('#58e0a8', x, y, 1, hz * .22); ctx.globalAlpha = .3; fill('#a878e8', x, y - hz * .12, 1, hz * .12); ctx.globalAlpha = 1; }
+      for (const [x, h, s] of [[.18, .5, 1.1], [.8, .62, 1], [.5, .38, 1.3]]) for (let y = 0; y < hz * h; y++) { const q = y * s; fill(y < hz * h * .45 + (y % 3) * 2 ? GRAY[0] : T[1], W * x - q, hz - hz * h + y, q, 1); fill(pick('#7ab0d8', 1), W * x, hz - hz * h + y, q, 1); }
+      for (let x = 2; x < W; x += 13) for (let y = 0; y < 15; y++) fill(pick('#1c4a54', 3), x - y * .32, hz - 15 + y - (x % 3), y * .64 + 1, 1);
+    } else {
+      for (let y = 0; y < hz; y++) fill(color ? (y < hz * .4 ? '#6ab4f4' : y < hz * .75 ? '#a4d6fc' : '#dcf2ff') : GRAY[y < hz * .5 ? 1 : 0], -4, y, W + 8, 1);
+      for (const [x, y, s] of [[.2, .35, 20], [.75, .22, 26], [.55, .6, 16]]) for (let j = -4; j < 4; j++) { const q = s * Math.sqrt(1 - (j / 5) ** 2); fill(GRAY[0], W * x - q, hz * y + j, q * 2, 1); }
+      for (let x = -4; x < W + 4; x++) { const h = 4 + 3 * Math.sin(x / 13) + 2 * Math.sin(x / 5); fill(pick('#8a9cd0', 2), x, hz - h, 1, h); }
+    }
+  }
   // 戦闘の背景。国の見た目に合わせる
   function backdrop(theme, W, H, hz, color) {
     const F = palette(theme.floor, color), T = palette(theme.top, color);
-    if (theme.veil === 3) { ctx.fillStyle = GRAY[3]; ctx.fillRect(-4, 0, W + 8, H); for (let y = 0; y < hz; y += 16) for (let x = -(y / 16 % 2) * 8 - 8; x < W + 8; x += 16) { ctx.globalAlpha = .18 + .3 * y / hz; ctx.drawImage(sprite(theme.top, T), x, y); } ctx.globalAlpha = 1; }
+    if (theme.scene) scene(theme.scene, W, hz, color, T);
+    else if (theme.veil === 3) { ctx.fillStyle = GRAY[3]; ctx.fillRect(-4, 0, W + 8, H); for (let y = 0; y < hz; y += 16) for (let x = -(y / 16 % 2) * 8 - 8; x < W + 8; x += 16) { ctx.globalAlpha = .18 + .3 * y / hz; ctx.drawImage(sprite(theme.top, T), x, y); } ctx.globalAlpha = 1; }
     else if (theme.veil === 2) { // 砂丘
       ctx.fillStyle = color ? '#6fc0f0' : GRAY[0]; ctx.fillRect(-4, 0, W + 8, hz);
       for (const [k, h, c] of [[0, .5, 1], [1, .3, 2]]) for (let x = -4; x < W + 4; x++) { const y = Math.round(hz - hz * h * (.55 + .45 * Math.sin(x / (34 - k * 9) + k * 2.4))); ctx.fillStyle = T[c]; ctx.fillRect(x, y, 1, hz - y); ctx.fillStyle = T[3]; ctx.fillRect(x, y, 1, 1); }

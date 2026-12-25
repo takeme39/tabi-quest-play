@@ -4,11 +4,28 @@
 const DIR4 = [[0, -1], [0, 1], [-1, 0], [1, 0]];
 export const FLOW = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };
 
-// goal までの歩数を全マスについて求める。流砂の上では流される先にしか行けないので、逆向きにたどる
+// 'i' 氷。乗ると、止まるまで向いた方向へすべる
+// 'g' 'h' 木の根（通れない）。's' 't' 踏む石。s を踏むと g が、t を踏むと h が開き、石は 'p' になる
+export const SWITCH = { s: 'g', t: 'h' };
+export const press = (rows, ch) => rows.map(r => r.replaceAll(SWITCH[ch], '.').replaceAll(ch, 'p'));
+export const unlocked = rows => rows.map(r => r.replace(/[gh]/g, '.'));
+const SHUT = new Set(['#', 'g', 'h']);
+const opener = (rows, blocked) => (x, y) => rows[y]?.[x] !== undefined && !SHUT.has(rows[y][x]) && !blocked(x, y);
+// 1手動いた先。氷の上では、すべり終わるマス。動けなければ null
+function step(rows, x, y, dx, dy, open) {
+  let nx = x + dx, ny = y + dy; if (!open(nx, ny)) return null;
+  while (rows[ny][nx] === 'i' && open(nx + dx, ny + dy)) { nx += dx; ny += dy; } return [nx, ny];
+}
+export const landing = (rows, x, y, [dx, dy], blocked = () => false) => step(rows, x, y, dx, dy, opener(rows, blocked));
+
+// goal までの歩数を全マスについて求める。流砂や氷の上では決まった先にしか行けないので、逆向きにたどる
 export function pathTo(rows, goal, blocked = () => false) {
-  const w = rows[0].length, open = (x, y) => rows[y]?.[x] !== undefined && rows[y][x] !== '#' && !blocked(x, y), dist = new Map([[goal.y * w + goal.x, 0]]), q = [[goal.x, goal.y]];
+  const w = rows[0].length, open = opener(rows, blocked), dist = new Map([[goal.y * w + goal.x, 0]]), q = [[goal.x, goal.y]];
+  let into = null; // 氷がある階: そのマスで止まれる手の、出発点の一覧
+  if (rows.some(r => r.includes('i'))) { into = new Map(); rows.forEach((row, y) => { for (let x = 0; x < w; x++) if (open(x, y)) for (const [dx, dy] of DIR4) { const t = step(rows, x, y, dx, dy, open); if (t) { const k = t[1] * w + t[0]; into.has(k) ? into.get(k).push([x, y]) : into.set(k, [[x, y]]); } } }); }
   for (let i = 0; i < q.length; i++) {
     const [x, y] = q[i], d = dist.get(y * w + x);
+    if (into) { for (const [px, py] of into.get(y * w + x) ?? []) { const k = py * w + px; if (!dist.has(k)) { dist.set(k, d + 1); q.push([px, py]); } } continue; }
     for (const [dx, dy] of DIR4) {
       const px = x - dx, py = y - dy, k = py * w + px; if (!open(px, py) || dist.has(k)) continue;
       const f = FLOW[rows[py][px]]; if (f && open(px + f[0], py + f[1]) && (f[0] !== dx || f[1] !== dy)) continue; // 流砂からは流れる向きにしか出られない
@@ -17,14 +34,22 @@ export function pathTo(rows, goal, blocked = () => false) {
   }
   return { get: (x, y) => dist.get(y * w + x), size: dist.size };
 }
-// from から行けるマス。流砂の上に立ち止まれないことも考える
+// from から行けるマス（氷の上は、止まれるマスだけ）。流砂の上に立ち止まれないことも考える
 export function distances(rows, from, blocked = () => false) {
-  const w = rows[0].length, open = (x, y) => rows[y]?.[x] !== undefined && rows[y][x] !== '#' && !blocked(x, y), dist = new Map([[from.y * w + from.x, 0]]), q = [from];
+  const w = rows[0].length, open = opener(rows, blocked), dist = new Map([[from.y * w + from.x, 0]]), q = [from];
   for (let i = 0; i < q.length; i++) {
     const { x, y } = q[i], d = dist.get(y * w + x), f = FLOW[rows[y][x]], next = f && open(x + f[0], y + f[1]) ? [f] : DIR4;
-    for (const [dx, dy] of next) { const nx = x + dx, ny = y + dy, k = ny * w + nx; if (!open(nx, ny) || dist.has(k)) continue; dist.set(k, d + 1); q.push({ x: nx, y: ny }); }
+    for (const [dx, dy] of next) { const t = step(rows, x, y, dx, dy, open); if (!t) continue; const k = t[1] * w + t[0]; if (dist.has(k)) continue; dist.set(k, d + 1); q.push({ x: t[0], y: t[1] }); }
   }
   return { get: (x, y) => dist.get(y * w + x), size: dist.size, cells: q };
+}
+
+// 物を置くと、まわりの通り道が切れるか。遠回りできても、入口をふさいで見える置き方は避ける
+export function blocksWay(rows, o) {
+  const near = []; for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) if ((x || y) && (rows[o.y + y]?.[o.x + x] ?? '#') !== '#') near.push([x, y]);
+  const sides = near.filter(([x, y]) => !x || !y); if (sides.length < 2) return false;
+  const q = [sides[0]], seen = new Set([String(sides[0])]); for (const [x, y] of q) for (const n of near) if (!seen.has(String(n)) && Math.abs(n[0] - x) + Math.abs(n[1] - y) === 1) { seen.add(String(n)); q.push(n); }
+  return sides.some(s => !seen.has(String(s)));
 }
 
 // 石の小部屋（ペルー）。部屋の壁から奥へ3マス掘り、入口に石、2マス目の横に宝箱を置く。
@@ -81,28 +106,36 @@ function attempt(rng, def) {
   const dist = distances(rows, start, inNook), far = r => dist.get(r.x, r.y) ?? -1;
   const others = real.filter(r => r !== first).sort((a, b) => far(b) - far(a));
   const goal = others[rng.int(0, Math.min(1, others.length - 1))], stairs = at(goal);
+  if (def.ghosts) stairs.y = rng.int(goal.y, goal.y + goal.h - 2); // 水面に映るよう、下に床を残す
   rows = rows.map((r, y) => y === stairs.y ? r.slice(0, stairs.x) + '>' + r.slice(stairs.x + 1) : r);
 
   // 宝箱は行き止まりの部屋を優先。寄り道に意味を持たせる
   const used = new Set([start, stairs].map(p => p.x + ',' + p.y)), chests = [];
-  const corners = r => [[r.x, r.y], [r.x + r.w - 1, r.y], [r.x, r.y + r.h - 1], [r.x + r.w - 1, r.y + r.h - 1]];
+  const keep = (x, y) => { used.add(x + ',' + y); if (def.ghosts) used.add(x + ',' + (y + 1)); }; if (def.ghosts) keep(stairs.x, stairs.y);
+  const corners = r => [[r.x, r.y], [r.x + r.w - 1, r.y], ...(def.ghosts ? [] : [[r.x, r.y + r.h - 1], [r.x + r.w - 1, r.y + r.h - 1]])], taken2 = (x, y) => used.has(x + ',' + y) || (def.ghosts && used.has(x + ',' + (y + 1)));
   for (const r of [...others].sort((a, b) => a.links - b.links)) {
     if (chests.length >= def.chests) break;
     // 箱を置いても通り道をふさがない場所だけを使う
     for (const [x, y] of rng.shuffle(corners(r))) {
-      if (used.has(x + ',' + y)) continue;
+      if (taken2(x, y) || blocksWay(rows, { x, y })) continue;
       const wall = new Set([...chests.map(c => c.x + ',' + c.y), x + ',' + y]);
       if (distances(rows, start, (a, b) => wall.has(a + ',' + b) || inNook(a, b)).size !== dist.size - wall.size) continue;
-      used.add(x + ',' + y); chests.push({ x, y }); break;
+      keep(x, y); chests.push({ x, y }); break;
     }
   }
   let spring = null;
   if (def.spring) for (const r of rng.shuffle(others)) { for (const [x, y] of rng.shuffle(corners(r))) {
-    if (used.has(x + ',' + y) || spring) continue;
+    if (taken2(x, y) || spring || blocksWay(rows, { x, y })) continue;
     const wall = new Set([...chests.map(c => c.x + ',' + c.y), x + ',' + y]); if (distances(rows, start, (a, b) => wall.has(a + ',' + b) || inNook(a, b)).size !== dist.size - wall.size) continue;
-    used.add(x + ',' + y); spring = { x, y };
+    keep(x, y); spring = { x, y };
   } }
   if (def.spring && !spring) return null;
+  // まぼろし（ボリビア）。本物と同じ見た目で、水面に映らない。階段と宝箱を交ぜて置く
+  const ghosts = [];
+  if (def.ghosts) { for (const r of rng.shuffle(others.filter(r => r !== goal))) { if (ghosts.length >= def.ghosts) break;
+    const kind = ghosts.length % 2 ? 'chest' : 'stairs', [x, y] = kind === 'chest' ? rng.pick(corners(r)) : [rng.int(r.x, r.x + r.w - 1), rng.int(r.y, r.y + r.h - 2)];
+    if (taken2(x, y) || blocksWay(rows, { x, y })) continue; keep(x, y); ghosts.push({ x, y, kind }); }
+    if (!ghosts.length) return null; }
   const spots = [];
   for (const r of rng.shuffle(others.flatMap(r => [r, r]))) {
     if (spots.length >= def.enemies) break;
@@ -111,7 +144,7 @@ function attempt(rng, def) {
     used.add(k); spots.push(p);
   }
   // 流砂（ナミビア）。1本ずつ置いてみて、どこかで行き詰まるなら取りやめる
-  const base = { start, stairs, chests: [...chests, ...nooks.map(n => n.chest)], spots, rocks, spring };
+  const base = { start, stairs, chests: [...chests, ...nooks.map(n => n.chest)], spots, rocks, spring, ghosts };
   const taken = new Set([start, stairs, ...chests, ...spots, ...(spring ? [spring] : [])].map(p => p.x + ',' + p.y));
   for (let n = 0, t = 0; n < (def.streams ?? 0) && t < 40; t++) {
     const r = rng.pick(real), across = rng.chance(.5), len = Math.min(rng.int(3, 6), across ? r.w : r.h), dir = across ? rng.pick(['l', 'r']) : rng.pick(['u', 'd']);
@@ -120,25 +153,53 @@ function attempt(rng, def) {
     const next = rows.map((row, y) => [...row].map((ch, x) => cells.some(c => c[0] === x && c[1] === y) ? dir : ch).join(''));
     if (!checkFloor({ ...base, rows: next })) { rows = next; n++; }
   }
+  // 氷（アラスカ）。長方形に張り、ところどころ雪を残す。物のあるマスには張らない
+  for (let n = 0, t = 0; n < (def.ice ?? 0) && t < 40; t++) {
+    const r = rng.pick(real), w = rng.int(3, Math.max(3, r.w)), h = rng.int(2, Math.max(2, r.h)), x0 = rng.int(r.x, Math.max(r.x, r.x + r.w - w)), y0 = rng.int(r.y, Math.max(r.y, r.y + r.h - h)), dry = new Set();
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) if (rng.chance(.1)) dry.add(x + ',' + y);
+    const next = rows.map((row, y) => [...row].map((ch, x) => ch === '.' && x >= x0 && x < x0 + w && y >= y0 && y < y0 + h && !taken.has(x + ',' + y) && !dry.has(x + ',' + y) ? 'i' : ch).join(''));
+    if (next.join('').split('i').length - rows.join('').split('i').length < 6) continue;
+    if (!checkFloor({ ...base, rows: next })) { rows = next; n++; }
+  }
+  // 木の根と踏む石（カンボジア）。根で部屋の入口を全部ふさぎ、外の部屋に石を置く。2組のときは、1つ目の根の奥に2つ目の石がある
+  if (def.roots) {
+    const paint = (cells, ch) => { rows = rows.map((row, y) => [...row].map((c, x) => cells.some(q => q[0] === x && q[1] === y) ? ch : c).join('')); };
+    const ring = r => { const c = []; for (let x = r.x; x < r.x + r.w; x++) c.push([x, r.y - 1], [x, r.y + r.h]); for (let y = r.y; y < r.y + r.h; y++) c.push([r.x - 1, y], [r.x + r.w, y]); return c.filter(([x, y]) => rows[y]?.[x] === '.'); };
+    const stone = (r, ch) => { for (let t = 0; t < 12; t++) { const q = at(r), k = q.x + ',' + q.y; if (taken.has(k) || rows[q.y][q.x] !== '.') continue; taken.add(k); paint([[q.x, q.y]], ch); return true; } return false; };
+    const lock = (r, ch) => { const c = ring(r); if (!c.length || c.length > 3) return false; paint(c, ch); return true; };
+    if (def.roots > 1) { const mid = rng.shuffle(others.filter(r => r !== goal)).sort((a, b) => a.links - b.links)[0]; if (!mid || !lock(goal, 'h') || !lock(mid, 'g') || !stone(mid, 't')) return null; }
+    else if (!lock(goal, 'g')) return null;
+    const near = distances(rows, start, (x, y) => chests.some(c => c.x === x && c.y === y) || (spring?.x === x && spring.y === y)), room = others.filter(r => near.get(r.x + (r.w >> 1), r.y + (r.h >> 1)) !== undefined).sort((a, b) => near.get(b.x + (b.w >> 1), b.y + (b.h >> 1)) - near.get(a.x + (a.w >> 1), a.y + (a.h >> 1)))[0];
+    if (!room || !stone(room, 's')) return null;
+  }
   return { ...base, rows };
 }
 
 // 問題があれば、その種類を返す。null なら合格
 export function checkFloor(f) {
-  const rocks = f.rocks ?? [], wall = new Set([...f.chests, ...rocks, ...(f.spring ? [f.spring] : [])].map(c => c.x + ',' + c.y)), shut = (x, y) => wall.has(x + ',' + y), d = distances(f.rows, f.start, shut), back = pathTo(f.rows, f.stairs, shut), home = pathTo(f.rows, f.start, shut);
+  const real = f.rows, lock = /[gh]/.test(real.join('')); f = lock ? { ...f, rows: unlocked(real) } : f; // 根は開くものとして全体を調べ、開ける順番は最後に見る
+  const rocks = f.rocks ?? [], wall = new Set([...f.chests, ...rocks, ...(f.ghosts ?? []), ...(f.spring ? [f.spring] : [])].map(c => c.x + ',' + c.y)), shut = (x, y) => wall.has(x + ',' + y), d = distances(f.rows, f.start, shut), back = pathTo(f.rows, f.stairs, shut), home = pathTo(f.rows, f.start, shut);
   if (d.get(f.stairs.x, f.stairs.y) === undefined) return 'stairs';
   if (d.cells.some(c => back.get(c.x, c.y) === undefined)) return 'trap'; // 流された先で行き詰まる
   if (d.cells.some(c => home.get(c.x, c.y) === undefined)) return 'oneway'; // 一方通行で、残した宝箱へ戻れない
+  if ([...f.chests.filter(c => !c.nook), ...(f.spring ? [f.spring] : [])].some(o => blocksWay(f.rows, o))) return 'mouth';
   const stand = (x, y) => d.get(x, y) !== undefined && !FLOW[f.rows[y][x]];
   if (!f.chests.every(c => c.nook || DIR4.some(([dx, dy]) => stand(c.x + dx, c.y + dy)))) return 'chest';
   if (f.spring && !DIR4.some(([dx, dy]) => stand(f.spring.x + dx, f.spring.y + dy))) return 'spring';
   if (!rocks.every(r => DIR4.some(([dx, dy]) => stand(r.x + dx, r.y + dy) && f.rows[r.y - dy]?.[r.x - dx] === '.' && f.rows[r.y - 2 * dy]?.[r.x - 2 * dx] === '.'))) return 'rock';
   if (!f.spots.every(s => d.get(s.x, s.y) !== undefined)) return 'enemy';
+  if ((f.ghosts ?? []).some(o => blocksWay(f.rows, o) || !DIR4.some(([dx, dy]) => stand(o.x + dx, o.y + dy)))) return 'ghost';
+  if (f.ghosts?.length && [f.stairs, ...f.chests, ...f.ghosts].some(o => f.rows[o.y + 1]?.[o.x] !== '.' || [f.stairs, ...f.chests, ...f.ghosts, ...(f.spring ? [f.spring] : [])].some(q => q.x === o.x && q.y === o.y + 1))) return 'mirror'; // 下が床でないと、映るかどうかが見えない
+  if (lock) { // 根を閉じた所から始めて、踏む石を順に踏み、全部踏んで初めて階段に届く
+    let now = real, n = 0; const all = real.join('').replace(/[^st]/g, '').length;
+    for (;;) { const e = distances(now, f.start, shut); if (e.get(f.stairs.x, f.stairs.y) !== undefined) break; const c = e.cells.find(q => SWITCH[now[q.y][q.x]]); if (!c) return 'locked'; now = press(now, now[c.y][c.x]); n++; }
+    if (n !== all) return 'loose';
+  }
   const { rows } = f; if (/[^#]/.test(rows[0] + rows.at(-1)) || rows.some(r => r[0] !== '#' || r.at(-1) !== '#')) return 'edge';
   return null;
 }
 
 export function generateFloor(rng, def) {
-  for (let i = 0; i < 200; i++) { const f = attempt(rng, def); if (f && f.chests.filter(c => !c.nook).length === def.chests && (!def.streams || /[udlr]/.test(f.rows.join(''))) && f.spots.length >= def.enemies - 1 && !checkFloor(f)) return f; }
+  for (let i = 0; i < 600; i++) { const f = attempt(rng, def); if (f && f.chests.filter(c => !c.nook).length === def.chests && (!def.streams || /[udlr]/.test(f.rows.join(''))) && (!def.ice || f.rows.join('').includes('i')) && f.spots.length >= def.enemies - 1 && !checkFloor(f)) return f; }
   throw new Error('階を作れない');
 }

@@ -14,7 +14,9 @@ export function startBattle(game, ids, from) {
   return { ...game, battle: { enemies, from, turn: 0, runs: 0, boss: ids.some(id => ENEMIES[id].boss), st: game.party.map(noAil), buff: { atk: 0, def: 0 } } };
 }
 // 次にボスが取る行動。大わざの予告を画面に出すため
-export const bossNext = b => { const s = b.boss && ENEMIES[b.enemies[0].id].script; return s ? s[b.turn % s.length] : null; };
+// 弱ると技が変わるボスは、巡の終わりに phase が進む。since はその時の巡
+const scriptOf = b => { const d = ENEMIES[b.enemies[0].id]; return b.phase ? d.angry : d.script; };
+export const bossNext = b => { const s = b.boss && scriptOf(b); return s ? s[(b.turn - (b.since ?? 0)) % s.length] : null; };
 export const canAct = (g, i) => g.party[i].hp > 0 && !g.battle.st[i].sleep;
 
 // 敵の行動。c は1巡のあいだだけ使う作業用の入れ物
@@ -32,6 +34,27 @@ export const ACTS = {
   sleep: ailing('Eは子もり歌をうたった。', 'sleep', .5),
   blind: ailing('Eは砂をまきあげた！', 'blind', .6),
   flash: (c, e) => { c.say(`${e.name}はまぶしく光った！`, { act: e.i }); for (const t of c.living()) c.ail(t, 'blind', .45); },
+  // ---- 第2部 ----
+  whip: (c, e) => { c.say(`${e.name}は長い腕をふりまわした！`, { act: e.i }); for (const t of c.living()) c.hurt(e, t, .6); },
+  stomp: (c, e) => { c.say(`${e.name}は地面をふみならした！`, { act: e.i, shake: true }); for (const t of c.living()) c.hurt(e, t, .65); },
+  spore: (c, e) => { c.say(`${e.name}は花粉をまきちらした！`, { act: e.i }); for (const t of c.living()) c.ail(t, 'poison', .4); },
+  cold: ailing('Eは眠くなるような冷気をはいた。', 'sleep', .45),
+  steam: (c, e) => { c.say(`${e.name}は白いけむりをはいた！`, { act: e.i }); for (const t of c.living()) c.ail(t, 'blind', .4); },
+  dazzle: ailing('Eはきらりと光った！', 'blind', .55),
+  mimic: (c, e) => { const t = c.aim(); c.say(`${e.name}は${c.nameOf(t)}のまねをした！`, { act: e.i }); c.hurt(e, t, 1.25); },
+  sing: ailing('Eは波の歌をうたった。', 'sleep', .5),
+  nap: lazy('Eはうとうとしている。'), pose: lazy('Eは片足で立っている。'), howl: lazy('Eは空にむかって遠ぼえをした。'),
+  root: (c, e) => { c.say('地面の下で、大きな根が動いている！', { act: e.i, warn: true }); },
+  uproot: (c, e) => { c.say('地面をわって、根がとびだした！', { act: e.i, shake: true }); for (const t of c.living()) c.hurt(e, t, 1.4); },
+  sap: (c, e) => c.mend(e, .06, `${e.name}は雨のしずくを飲んだ。`),
+  rise: (c, e) => { c.say(`${e.name}は後ろ足で立ちあがった！`, { act: e.i, warn: true }); },
+  slam: (c, e) => { c.say(`${e.name}が氷をたたきわった！`, { act: e.i, shake: true }); for (const t of c.living()) c.hurt(e, t, 1.4); },
+  yellow: (c, e) => { c.say(`${e.name}は夕日の黄色をなげた！`, { act: e.i }); const t = c.aim(); c.hurt(e, t, .8); if (c.up(t)) c.ail(t, 'blind', .5); },
+  red: (c, e) => { c.say(`${e.name}は砂丘の赤をなげた！`, { act: e.i }); c.hurt(e, c.aim(), 1.25); },
+  green: (c, e) => { c.say(`${e.name}は山の緑をひろげた。`, { act: e.i }); for (const t of c.living()) c.ail(t, 'sleep', .35); },
+  bag: (c, e) => { c.say(`${e.name}は、大きな袋の口をひらいた！`, { act: e.i, warn: true }); },
+  spill: (c, e) => { c.say('ぬすまれた色が、いちどにふきだした！', { act: e.i, shake: true }); for (const t of c.living()) c.hurt(e, t, 1.45); },
+  tears: (c, e) => c.mend(e, .04, `${e.name}は目をこすった。`),
   tangle: lazy('Eは包帯がからまって動けない。'), groom: lazy('Eは毛づくろいをしている。'), idle: lazy('Eはじっとしている。'), look: lazy('Eは遠くを見はっている。'), chew: lazy('Eは草をもぐもぐしている。'),
   drink: (c, e) => c.mend(e, .25, `${e.name}は地面から水を吸いあげた。`),
   shine: (c, e) => c.mend(e, .07, `${e.name}は太陽の光をあびた。`),
@@ -41,7 +64,7 @@ export const ACTS = {
   gather: (c, e) => { c.say(`${e.name}に光が集まっていく！`, { act: e.i, warn: true }); },
   ray: (c, e) => { c.say(`${e.name}の太陽光線！`, { act: e.i, shake: true }); for (const t of c.living()) c.hurt(e, t, 1.4); },
 };
-export const WARNS = new Set(['charge', 'gather']), BLASTS = new Set(['blast', 'ray']);
+export const WARNS = new Set(['charge', 'gather', 'root', 'rise', 'bag']), BLASTS = new Set(['blast', 'ray', 'uproot', 'slam', 'spill']);
 
 export function battleTurn(game, cmds) {
   const rng = makeRng(game.seed), b = structuredClone(game.battle), party = game.party.map(m => ({ ...m })), items = { ...game.items }, S = party.map(heroStats), events = [];
@@ -52,7 +75,7 @@ export function battleTurn(game, cmds) {
   const strike = (i, n, crit) => { const e = b.enemies[i]; e.hp = Math.max(0, e.hp - n); say(`${e.name}に${n}のダメージ！`, { hit: i, n, crit }); if (!e.hp) say(`${e.name}をやっつけた！`, { down: i }); };
   const wound = (i, n, text) => { const m = party[i]; m.hp = Math.max(0, m.hp - n); say(text, { hurt: n, who: i }); if (!m.hp) { b.st[i] = noAil(); say(`${m.name}は倒れた……`, { fell: i }); } };
   const c = {
-    say, living, up: i => party[i].hp > 0,
+    say, living, up: i => party[i].hp > 0, nameOf: i => party[i].name,
     aim: () => { const l = living(); return l.length > 1 ? rng.weighted(l.map(i => [i, party[i].role === 'hero' ? 3 : 2])) : l[0]; },
     hurt(e, i, k) {
       const n = Math.max(1, Math.round(damage(rng, ENEMIES[e.id].atk, S[i].def) * k * (b.buff.def ? .65 : 1) * (cmds[i]?.type === 'guard' && !b.st[i].sleep ? .45 : 1)));
@@ -79,6 +102,7 @@ export function battleTurn(game, cmds) {
     if (x.mp) { const n = Math.min(S[ally].maxMp - party[ally].mp, x.mp); party[ally].mp += n; say(`${party[ally].name}のMPが${n}回復した。`, { heal: n, who: ally }); }
     if (x.cure) { b.st[ally] = noAil(); say(`${party[ally].name}の調子がもどった。`); }
     if (x.buff) { b.buff[x.buff] = 4; say(x.buff === 'atk' ? '追い風が吹いた！ 攻撃が上がった！' : 'ひんやりした影が守ってくれる！', { heal: 1 }); }
+    if (x.strike) { const t = target(cmd); return strike(t, Math.round(damage(rng, S[i].atk, ENEMIES[b.enemies[t].id].def) * x.strike * (b.buff.atk ? 1.35 : 1))); }
     if (x.damageAll) for (const e of alive()) strike(e.i, Math.max(1, Math.round(x.damageAll * (.85 + rng.next() * .3))));
     if (x.damage) strike(target(cmd), Math.max(1, Math.round(x.damage * (.85 + rng.next() * .3))));
   }
@@ -95,9 +119,9 @@ export function battleTurn(game, cmds) {
     const crit = rng.chance(1 / 16); if (crit) say('すごい手ごたえ！');
     strike(t, Math.round((crit ? S[i].atk * .9 : damage(rng, S[i].atk, ENEMIES[b.enemies[t].id].def)) * (b.buff.atk ? 1.35 : 1)), crit);
   }
-  const foeActs = i => { const e = { ...b.enemies[i], i }, d = ENEMIES[e.id]; ACTS[d.script ? d.script[b.turn % d.script.length] : rng.weighted(d.acts)](c, e); };
+  const foeActs = i => { const e = { ...b.enemies[i], i }, d = ENEMIES[e.id]; ACTS[!d.script ? rng.weighted(d.acts) : i ? d.script[b.turn % d.script.length] : now](c, e); };
 
-  const roll = v => v * (.7 + rng.next() * .6), fleeing = cmds.some(x => x?.type === 'run');
+  const now = bossNext(b), roll = v => v * (.7 + rng.next() * .6), fleeing = cmds.some(x => x?.type === 'run');
   const line = alive().map(e => ({ foe: e.i, v: roll(ENEMIES[e.id].spd) }));
   if (fleeing) {
     const top = Math.max(...alive().map(e => ENEMIES[e.id].spd)), mine = Math.max(...living().map(i => S[i].spd));
@@ -114,6 +138,7 @@ export function battleTurn(game, cmds) {
   }
   for (const k of ['atk', 'def']) if (b.buff[k] && --b.buff[k] === 0 && alive().length && living().length) say(k === 'atk' ? '追い風がやんだ。' : '影が消えた。');
   b.turn++;
+  if (b.boss && !over) { const e = b.enemies[0], d = ENEMIES[e.id]; if (d.angry && !b.phase && e.hp > 0 && e.hp < d.hp * .5 && living().length) { b.phase = 1; b.since = b.turn; say(d.angryText, { act: 0, warn: true }); } }
 
   let next = { ...game, party, items, battle: b, seed: rng.state() };
   if (!living().length) { say(party.length > 1 ? 'みんな力つきてしまった……' : `${party[0].name}は力つきた……`, { dead: true }); over = 'lost'; } else if (!alive().length) over = 'won';
@@ -140,16 +165,18 @@ export function autoCommands(g, low = .38) {
   for (const i of order) {
     if (!canAct(g, i)) continue;
     const m = g.party[i], know = spellsOf(m).filter(id => SPELLS[id].mp <= m.mp), hurt = g.party.map((_, k) => k).filter(k => g.party[k].hp > 0 && plan[k] < S[k].maxHp * low).sort((x, y) => plan[x] / S[x].maxHp - plan[y] / S[y].maxHp);
-    const fallen = g.party.findIndex(x => x.hp <= 0); if (fallen >= 0 && b.boss && items.soup > 0) { cmds[i] = { type: 'item', id: 'soup', ally: fallen }; items.soup--; continue; }
-    if (hurt.length > 1 && know.includes('lake')) { cmds[i] = { type: 'spell', id: 'lake' }; plan.forEach((_, k) => { plan[k] += 80; }); continue; }
+    const fallen = g.party.findIndex(x => x.hp <= 0); if (fallen >= 0 && know.includes('wake')) { cmds[i] = { type: 'spell', id: 'wake', ally: fallen }; continue; } if (fallen >= 0 && b.boss && items.soup > 0) { cmds[i] = { type: 'item', id: 'soup', ally: fallen }; items.soup--; continue; }
+    if (hurt.length > 1 && (know.includes('dawn') || know.includes('lake'))) { const id = know.includes('dawn') ? 'dawn' : 'lake'; cmds[i] = { type: 'spell', id }; plan.forEach((_, k) => { plan[k] += SPELLS[id].effect.healAll; }); continue; }
     if (hurt.length) {
-      const k = hurt[0], gap = S[k].maxHp - plan[k], food = ['biltong', 'koshari', 'dates'].filter(id => items[id] > 0).sort((x, y) => Math.abs(ITEMS[x].effect.heal - gap) - Math.abs(ITEMS[y].effect.heal - gap))[0];
-      if (food && (gap > 75 || !know.includes('oasis'))) { cmds[i] = { type: 'item', id: food, ally: k }; items[food]--; plan[k] += ITEMS[food].effect.heal; continue; }
+      const k = hurt[0], gap = S[k].maxHp - plan[k], big = know.includes('river'), food = ['amok', 'biltong', 'koshari', 'dates'].filter(id => items[id] > 0).sort((x, y) => Math.abs(ITEMS[x].effect.heal - gap) - Math.abs(ITEMS[y].effect.heal - gap))[0];
+      if (food && (gap > (big ? 190 : 75) || !know.includes('oasis'))) { cmds[i] = { type: 'item', id: food, ally: k }; items[food]--; plan[k] += ITEMS[food].effect.heal; continue; }
+      if (big && gap > 60) { cmds[i] = { type: 'spell', id: 'river', ally: k }; plan[k] += 140; continue; }
       if (know.includes('oasis')) { cmds[i] = { type: 'spell', id: 'oasis', ally: k }; plan[k] += 40; continue; }
     }
-    const wide = ['aurora', 'sun'].find(id => know.includes(id));
+    const wide = ['snow', 'aurora', 'sun'].find(id => know.includes(id));
     if (m.role === 'mate' && foes.length > 1 && wide && m.mp > S[i].maxMp * .45) { cmds[i] = { type: 'spell', id: wide }; continue; }
-    if (m.role === 'mate' && b.boss && know.includes('squall') && m.mp > S[i].maxMp * .4) { cmds[i] = { type: 'spell', id: 'squall', target: foes[0].i }; continue; }
+    const bolt = ['thunder', 'squall'].find(id => know.includes(id)); if (m.role === 'mate' && b.boss && bolt && m.mp > S[i].maxMp * .4) { cmds[i] = { type: 'spell', id: bolt, target: foes[0].i }; continue; }
+    if (m.role === 'hero' && b.boss && know.includes('gale') && m.mp > S[i].maxMp * .35) { cmds[i] = { type: 'spell', id: 'gale', target: foes[0].i }; continue; }
     cmds[i] = { type: 'attack', target: foes[0].i };
   }
   return cmds;

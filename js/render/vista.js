@@ -51,6 +51,53 @@ const SCENES = {
     house(Math.round(W * .08), hz + 6, 24); house(Math.round(W * .3), hz + 2, 18); house(Math.round(W * .78), hz + 9, 26);
     const ll = sprite('llama', c ? COLORS.llama : GRAY); g.drawImage(ll, Math.round(W * .54), hz + step * 2 - 7 - (Math.floor(time / 900) % 2)); g.drawImage(ll, Math.round(W * .64), hz + step * 2 - 5);
   },
+  // 池に映る、夜明けの遺跡（カンボジア）
+  angkor(g, W, H, time, c) {
+    const [w, l, d, k] = GRAY, C = c ? { sky: ['#2c2468', '#6a44a8', '#c46cb8', '#ff9c94', '#ffd49a'], sun: '#fff0b8', tower: '#2c1838', rim: '#7a3f72', palm: '#1a1028', pond: '#3c2a70' } : { sky: [d, d, l, l, w], sun: w, tower: k, rim: d, palm: k, pond: d };
+    const hz = Math.round(H * .55), mid = W >> 1;
+    const world = () => {
+      dither(g, 0, 0, W, hz, C.sky); const r = Math.round(W * .12); g.fillStyle = C.sun; for (let y = -r; y <= r; y++) { const q = Math.round(Math.sqrt(r * r - y * y)); g.fillRect(mid + Math.round(W * .15) - q, hz - Math.round(H * .13) + y, q * 2, Math.min(1, Math.max(0, hz - (hz - Math.round(H * .13) + y)))); }
+      const tower = (x, h, b) => { for (let y = 0; y < h; y++) { const t = y / h, q = Math.max(1, Math.round(t < .1 ? 1 : b * Math.sqrt(1 - (1 - Math.min(1, (t - .08) / .8)) ** 2) + (t > .82 ? 2 : 0) - (y % 6 === 5 ? 1 : 0))); g.fillStyle = C.tower; g.fillRect(x - q, hz - h + y, q * 2, 1); g.fillStyle = C.rim; g.fillRect(x + q - 2, hz - h + y, 1, 1); } };
+      tower(mid, Math.round(H * .27), Math.round(W * .07)); for (const s of [-1, 1]) { tower(mid + s * Math.round(W * .17), Math.round(H * .19), Math.round(W * .055)); tower(mid + s * Math.round(W * .31), Math.round(H * .13), Math.round(W * .045)); }
+      g.fillStyle = C.tower; g.fillRect(Math.round(W * .1), hz - 11, Math.round(W * .8), 11); g.fillRect(0, hz - 4, W, 4); g.fillStyle = C.rim; for (let x = Math.round(W * .12); x < W * .88; x += 6) g.fillRect(x, hz - 8, 2, 5);
+    };
+    world(); g.save(); g.translate(0, hz * 2); g.scale(1, -1); world(); g.restore();
+    g.globalAlpha = .28; g.fillStyle = C.pond; g.fillRect(0, hz, W, H - hz); g.globalAlpha = .5; g.fillStyle = C.sky[4]; for (let i = 0; i < 26; i++) { const y = hz + 5 + (i * 17) % (H - hz - 6), x = ((i * 43 + time / 300 * (1 + i % 3)) % (W + 20)) - 10; g.fillRect(Math.round(x), y, 7 + i % 9, 1); } g.globalAlpha = 1;
+    // 手前のヤシ
+    const palm = (x, h, s) => { g.fillStyle = C.palm; for (let y = 0; y < h; y++) g.fillRect(Math.round(x + Math.sin(y / h * 1.4) * 5 * s), H - y, 3, 1); const tx = x + Math.sin(1.4) * 5 * s, ty = H - h; for (let a = 0; a < 9; a++) { const t = a / 8 * Math.PI, sway = Math.sin(time / 900 + a) * .6; for (let i = 0; i < 19; i++) g.fillRect(Math.round(tx + Math.cos(t) * i), Math.round(ty - Math.sin(t) * i * .8 + i * i * .03 + sway * i / 12), 2, 2); } };
+    palm(Math.round(W * .06), Math.round(H * .58), 1); palm(Math.round(W * .92), Math.round(H * .5), -1);
+    g.fillStyle = C.palm; for (let i = 0; i < 4; i++) { const x = Math.round((time / 120 + i * 9) % (W + 60)) - 30, y = Math.round(H * .16 + i * 3 + Math.sin(time / 600 + i) * 2), f = Math.floor(time / 220 + i) % 2; g.fillRect(x - 2, y - f, 2, 1); g.fillRect(x, y, 1, 1); g.fillRect(x + 1, y - f, 2, 1); }
+  },
+  // 雪の山にかかるオーロラ（アラスカ）
+  aurora(g, W, H, time, c) {
+    const [w, l, d, k] = GRAY, C = c ? { sky: ['#081030', '#10244c', '#1c4a6c'], a: '#4cf0a0', b: '#48c8e8', p: '#b070f0', peak: '#e8f4ff', side: '#5a88c0', tree: '#0c2834', snow: ['#c8e8f8', '#7ab4dc'] } : { sky: [k, k, d], a: l, b: l, p: d, peak: w, side: d, tree: k, snow: [w, l] };
+    const hz = Math.round(H * .66); dither(g, 0, 0, W, hz, C.sky); g.fillStyle = '#fff'; for (let i = 0; i < 50; i++) if ((i * 5 + Math.floor(time / 350)) % 10) g.fillRect((i * 59 + 13) % W, (i * 41) % Math.round(H * .5), 1, 1);
+    for (const [n, base, amp, len, col] of [[0, .3, .07, .2, C.b], [1, .22, .09, .27, C.a], [2, .37, .05, .16, C.a]]) for (let x = 0; x < W; x++) {
+      const t = time / 1600, y = H * (base + amp * Math.sin(x / 31 + t + n * 2) + amp * .4 * Math.sin(x / 11 - t * 1.7 + n)), h = H * len * (.6 + .4 * Math.sin(x / 5 + t * 2 + n * 3)), a = c ? .16 + .1 * Math.sin(x / 9 + t * 3 + n) : .3;
+      g.fillStyle = col; for (let i = 0; i < 4; i++) { g.globalAlpha = a * (i + 1) / 2.2; g.fillRect(x, Math.round(y - h * (4 - i) / 4), 1, Math.ceil(h / 4) + 1); } g.globalAlpha = a * .8; g.fillStyle = C.p; g.fillRect(x, Math.round(y - h * 1.3), 1, Math.round(h * .4));
+    }
+    g.globalAlpha = 1; const mount = (px, h, s) => { for (let y = 0; y < h; y++) { const q = Math.round(y * s + Math.sin(y / 4 + px) * 2 + 1), m = Math.round(Math.sin(y / 6) * 4); g.fillStyle = C.peak; g.fillRect(px - q, hz - h + y, q + m, 1); g.fillStyle = C.side; g.fillRect(px + m, hz - h + y, Math.max(0, q - m), 1); } };
+    mount(Math.round(W * .1), Math.round(H * .15), 1.4); mount(Math.round(W * .88), Math.round(H * .17), 1.3); mount(Math.round(W * .52), Math.round(H * .24), 1.2);
+    dither(g, 0, hz, W, H - hz, C.snow); g.fillStyle = C.tree; const tree = (x, y, s) => { for (let j = 0; j < s; j++) { const q = Math.round((j % Math.round(s / 4) + 2) * (.35 + j / s * .5)); g.fillRect(x - q, y - s + j, q * 2 + 1, 1); } g.fillRect(x, y, 1, 3); };
+    for (let i = 0; i < 11; i++) tree(Math.round(W * ((i * .37 + .05) % 1)), hz + 4 + (i * 7) % 9, 14 + (i * 5) % 12); tree(Math.round(W * .08), H - 8, 44); tree(Math.round(W * .94), H - 14, 38);
+    g.fillStyle = C.tree; for (const [x, s] of [[.42, 0], [.49, 1]]) { const X = Math.round(W * x), Y = Math.round(hz + (H - hz) * .55); g.fillRect(X, Y - 11 + s, 5, 11 - s); g.fillRect(X + 1, Y - 15 + s, 3, 4); g.fillRect(X - 1, Y - 12 + s, 7, 1); }
+  },
+  // 空をうつす湖（ボリビア）。people: 湖に立つ人の絵
+  salar(g, W, H, time, c, sprite, people = ['hero-up-0', 'mate-up-0'], dusk = false) {
+    const [w, l, d, k] = GRAY, C = c ? { sky: dusk ? ['#3a3c98', '#8a5cc0', '#f07ca0', '#ffb478', '#ffe6a0'] : ['#2c6cdc', '#5ca8f4', '#a8dcff', '#e8f8ff'], cloud: dusk ? '#ffd0c0' : '#ffffff', shade: dusk ? '#d088b8' : '#b8dcf8', hill: dusk ? '#4a3c80' : '#6a8ccc', line: dusk ? '#ffd8d0' : '#d8f0ff' } : { sky: [d, l, l, w], cloud: w, shade: l, hill: d, line: w };
+    const hz = Math.round(H * .5), drift = time / 420;
+    const world = () => {
+      dither(g, 0, 0, W, hz, C.sky);
+      if (dusk) { g.fillStyle = '#fff'; for (let i = 0; i < 26; i++) if ((i * 7 + Math.floor(time / 400)) % 9) g.fillRect((i * 53 + 11) % W, (i * 31) % Math.round(hz * .5), 1, 1); const r = Math.round(W * .1); g.fillStyle = '#fff4c0'; for (let y = -r; y < 0; y++) { const q = Math.round(Math.sqrt(r * r - y * y)); g.fillRect((W >> 1) - q, hz + y, q * 2, 1); } }
+      for (const [x, y, s] of [[.1, .3, 24], [.62, .16, 30], [.9, .52, 20], [.35, .62, 17]]) { const X = (W * x + drift * (s / 24)) % (W + 90) - 45; for (const [col, dy] of [[C.shade, 2], [C.cloud, 0]]) { g.fillStyle = col; for (const [ox, a] of [[-.55, .62], [0, 1], [.6, .7]]) for (let j = Math.round(-s * .3 * a); j < 3; j++) { const q = Math.round(Math.sqrt(Math.max(0, 1 - (j / (s * .3 * a + 1)) ** 2)) * s * .6 * a); g.fillRect(Math.round(X + ox * s - q), Math.round(hz * y + j + dy), q * 2, 1); } } }
+      g.fillStyle = C.hill; for (let x = 0; x < W; x++) { const h = Math.round(3 + 3 * Math.sin(x / 19 + 1) + 2 * Math.sin(x / 7)); if (h > 0) g.fillRect(x, hz - h, 1, h); }
+      const n = people.length; people.forEach((p, i) => g.drawImage(sprite(p, c ? COLORS[p.replace(/-.*/, '')] : GRAY), Math.round(W / 2 + (i - (n - 1) / 2) * 17 - 8), hz - 16));
+    };
+    world(); g.save(); g.translate(0, hz * 2); g.scale(1, -1); world(); g.restore();
+    g.globalAlpha = .35; g.fillStyle = C.line; for (let j = 1; j < 7; j++) { const y = hz + Math.round((H - hz) * (j / 7) ** 1.7) + 3, s = 10 + j * 7; g.fillRect(0, y, W, 1); for (let x = ((j % 2) * s) >> 1; x < W; x += s) g.fillRect(x, y, 1, Math.round(2 + j * 3)); } g.globalAlpha = 1;
+  },
+  // 第2部のエンディング。3人で見る夕焼け
+  together(g, W, H, time, c, sprite) { SCENES.salar(g, W, H, time, c, sprite, ['hero-up-0', 'thief', 'mate-up-0'], true); },
   // 夜空へ逃げていく色どろぼう（エンディング）
   night(g, W, H, time, c) {
     dither(g, 0, 0, W, H, ['#0c1030', '#1c2060', '#4a3a8a', '#8a5aa0']); g.fillStyle = '#fff'; for (let i = 0; i < 60; i++) if ((i * 5 + Math.floor(time / 400)) % 11) g.fillRect((i * 53 + 7) % W, (i * 37) % Math.round(H * .72), 1 + (i % 9 === 0), 1);

@@ -31,8 +31,8 @@ const app = {
   hold(on) { held += on ? 1 : -1; if (on) pad.cancel(); $('menuBtn').style.visibility = held ? 'hidden' : ''; },
   hint(t) { $('pad').querySelector('.hint').innerText = t || 'なぞって歩く\nタップで話す'; $('pad').classList.toggle('used', !t); },
   music() { audio.music(app.g.place.kind === 'town' ? 'field' : COUNTRIES[app.g.place.country].song); },
-  // その国へ初めて来たときだけ、相棒がひとこと言う
-  async chat() { const p = app.g.place, t = p.kind === 'dungeon' && app.g.party[1] && !app.g.cleared.includes(p.country) && app.g.count.trips[p.country] === 1 && COUNTRIES[p.country].chat[p.floor]; if (t) await ui.say(`${app.g.party[1].name}\n${t}`); },
+  // その階へ初めて来たときだけ、相棒のひとことや出来事がある
+  async chat() { const { game, chat } = G.hear(app.g); if (game !== app.g) app.set(game); if (chat) await ui.say(Array.isArray(chat) ? chat : `${app.g.party[1].name}\n${chat}`); },
   floorName: (id, f) => `${COUNTRIES[id].place}\n${app.depth(id, f)}`,
   depth: (id, f) => `${COUNTRIES[id].outdoor ? '第' : '地下'}${f + 1}${COUNTRIES[id].outdoor ? '区' : '階'}`,
   // 暗転してから場面を変える
@@ -82,8 +82,11 @@ const SCENE = {
     if (go) await app.fade(async () => app.set(G.descend(app.g)), app.floorName(app.g.place.country, app.g.place.floor + 1)); if (go) await app.chat();
   }),
   spring: ev => { if (ev.used) audio.sfx('heal'); return script(() => ui.say(ev.used ? 'つめたい泉の水を飲んだ。\nみんなのHPとMPが全部回復した！' : ev.dry ? '泉はもう枯れている。' : 'きれいな水がわいている。\nつかれたときに飲もう。')); },
+  gate: () => script(() => ui.say('太い木の根が、道をふさいでいる。\nどこかに、しかけがあるはずだ。')),
+  switch: ev => { audio.sfx('push'); return script(() => ui.say(ev.more ? 'ゴゴゴ……。\nどこかで、木の根がひとつほどけた！' : 'ゴゴゴ……。\n道をふさぐ木の根がほどけた！')); },
+  ghost: async ev => { audio.sfx('meow'); await script(() => ui.say([`${ev.kind === 'chest' ? '宝箱' : '道'}が、ゆらりと消えた。\nまぼろしだ！`, ...(app.g.heard.ghost ? [] : ['本物なら、足もとの水面に\n影が映っているはずだ。'])])); app.set(G.fightGhost({ ...app.g, heard: { ...app.g.heard, ghost: 1 } })); await fight(); },
   battle: () => fight(),
-  boss: () => script(async () => { await ui.say(COUNTRIES[app.g.place.country].boss.before); app.set(G.fightBoss(app.g)); await fight(); }),
+  boss: () => script(async () => { const b = COUNTRIES[app.g.place.country].boss; await ui.say(app.g.cleared.includes(app.g.place.country) ? b.again : b.before); app.set(G.fightBoss(app.g)); await fight(); }),
 };
 async function fight() {
   const over = await runBattle(app);
@@ -95,13 +98,13 @@ const animate = (ms, f) => new Promise(done => { const t0 = performance.now(); a
 const ease = k => k * k * (3 - 2 * k);
 
 // 色が戻る場面。このゲームでいちばんの見せ場
-const WARM = { egypt: 'warm', namibia: 'red', peru: 'green' };
+const WARM = { egypt: 'warm', namibia: 'red', peru: 'green', cambodia: 'violet', alaska: 'aurora', bolivia: 'sky' };
 // 操作盤の色。ぜんぶの色が戻ったら、ずっと色つきになる
-const shellColor = (c = app.g?.cleared.length === Object.keys(COUNTRIES).length ? 'warm' : '') => { $('game').className = c; };
+const shellColor = (c = app.g?.cleared.length >= G.PART1 ? 'warm' : '') => { $('game').className = c; };
 const show = (kind, on = true) => { app.draw = t => view.vista(kind, t, on); };
 async function victory() {
   const id = app.g.place.country, c = COUNTRIES[id], first = !app.g.cleared.includes(id), g = app.g; $('hud').hidden = true;
-  audio.music(null); await ui.say(first ? c.boss.after : c.boss.after.slice(0, 1));
+  audio.music(null); await ui.say(first ? c.boss.after : c.boss.afterAgain ?? c.boss.after.slice(0, 1));
   if (first) {
     audio.sfx('color'); await animate(2400, (k, t) => view.spread(ease(k), on => view.field(g, { time: t, color: on })));
     await ui.wait(500, false); $('banner').textContent = ''; $('banner').hidden = false; await ui.wait(400, false); $('banner').hidden = true;
@@ -114,7 +117,7 @@ async function victory() {
   shellColor(); app.draw = null; await app.fade(async () => app.music(), '町へ帰ろう。');
   if (first) {
     const n = app.g.cleared.length; audio.sfx('color'); await animate(2200, (k, t) => view.spread(ease(k), on => view.field(app.g, { time: t, color: on ? n : n - 1 }))); app.draw = null;
-    await ui.say(['', '町にも、少しだけ色がもどった。', '町の屋根が、赤くなった！', '木も、草も、池の水も。\n町に、ぜんぶの色がもどった！'][n]);
+    await ui.say(['', '町にも、少しだけ色がもどった。', '町の屋根が、赤くなった！', '木も、草も、池の水も。\n町に、ぜんぶの色がもどった！', '花だんに、紫の花が咲いた。\n町の朝が、むらさきにそまる！', '夜の町に、光のカーテンがゆれた。\nみんなが、わあ、と声をあげた！', '池の水が、空をまるごと映している。\n世界に、ほんとうにぜんぶの色がもどった！'][n]);
   }
   await afterTown();
 }
@@ -122,7 +125,9 @@ async function victory() {
 async function afterTown() {
   if (app.g.place.kind !== 'town') return;
   if (G.mateWaiting(app.g)) await meetMate();
-  if (app.g.cleared.length === Object.keys(COUNTRIES).length && !app.g.ended) await ending();
+  if (app.g.cleared.length >= G.PART1 && !app.g.ended) await ending();
+  if (app.g.ended && !app.g.news) await postcard();
+  if (app.g.cleared.length === Object.keys(COUNTRIES).length && !app.g.ended2) await ending2();
 }
 async function meetMate() {
   await ui.say(['「あの、すみません！」', '「あなたが、色を取り戻した人ですよね？」', '「わたしも旅をしているんです。\n呪文なら、少し使えます。」', '「いっしょに行っても、いいですか？」']);
@@ -137,13 +142,32 @@ async function ending() {
   const [h, m] = app.g.party;
   for (const [id, text] of [['egypt', '夕日の黄色。'], ['namibia', '砂丘の赤。'], ['peru', '山の緑と、空の青。']]) { show(COUNTRIES[id].vista); shellColor(WARM[id]); await ui.wait(700, false); await ui.say(text); }
   show('pyramids'); shellColor('warm'); await ui.say([`${h.name}と${m.name}の旅は、\nひとまず、ここでおしまい。`]);
+  await credits('遊んでくれて、ありがとう。', '色どろぼうは、まだ逃げている。\n……つづく？');
+  shellColor(); app.set({ ...app.g, ended: true }); app.draw = null; app.music();
+  await ui.say('クリアした国には、いつでも行ける。\n色のもどった景色を、見に行こう。');
+}
+async function credits(thanks, last) {
+  const [h, m] = app.g.party;
   await new Promise(done => {
     const s = $('sheet'), g = app.g, l = el('dl'), row = (a, b) => l.append(el('dt', a), el('dd', String(b))), b = el('button', '町へもどる');
     row(h.name, `レベル${h.level}`); row(m.name, `レベル${m.level}`); row('歩いた数', `${g.count.steps}歩`); row('戦った数', `${g.count.battles}回`); row('旅に出た数', `${Object.values(g.count.trips).reduce((x, y) => x + y, 0)}回`); row('力つきた数', `${g.count.lost}回`);
-    b.onclick = () => { s.hidden = true; done(); }; s.replaceChildren(el('h1', '旅クエスト'), el('p', '遊んでくれて、ありがとう。'), l, el('p', '色どろぼうは、まだ逃げている。\n……つづく？'), b); s.classList.add('end'); s.hidden = false;
+    b.onclick = () => { s.hidden = true; done(); }; s.replaceChildren(el('h1', '旅クエスト'), el('p', thanks), l, el('p', last), b); s.classList.add('end'); s.hidden = false;
   });
-  $('sheet').classList.remove('end'); shellColor(); app.set({ ...app.g, ended: true }); app.draw = null; app.music();
-  await ui.say('クリアした国には、いつでも行ける。\n色のもどった景色を、見に行こう。');
+  $('sheet').classList.remove('end');
+}
+// 第2部のはじまり
+async function postcard() {
+  const m = app.g.party[1].name; await app.fade(async () => {}, '……三日後。');
+  await ui.say(['長老のところに、\n絵はがきが1枚とどいた。', '『町のみなさんへ。\nぼくはいま、密林の遺跡にいます。』', '『ここの夜明けは、むらさき色だと聞きました。\nだから、もらっていきます。』', '『オーロラと、空をうつす湖の色も。\n　　　　　　　　　色どろぼう』', `${m}\n「……なんだか、ていねいな人だね。」`, `${m}\n「行こう。こんどこそ、\n会って話を聞かなくちゃ。」`]);
+  audio.sfx('up'); app.set({ ...app.g, news: true }); await ui.say('空港から、新しい国へ行けるようになった！');
+}
+async function ending2() {
+  const [h, m] = app.g.party; await ui.say(['町の入口に、色どろぼうが立っている。', '「ぼく……\nこの町にいても、いいかな。」', `${m.name}\n「もちろん！」`, '「見たい景色が、まだたくさんあるんだ。」', '「でも、ひとりじゃなくて……\nいっしょに、見に行ってくれる？」']);
+  audio.music('ending');
+  for (const [id, text] of [['cambodia', '夜明けの紫。\n早起きをして、3人で見た。'], ['alaska', 'オーロラの緑。\n3人いっしょに、わあ、と言った。']]) { show(COUNTRIES[id].vista); shellColor(WARM[id]); await ui.wait(1200, false); await ui.say(text); }
+  show('together'); shellColor('warm'); await ui.wait(1600, false); await ui.say(['そして、空をうつす湖の夕焼け。', '「きれいだね。」', '「うん。……きれいだ。」', '色は、だれかと見ると、\nもっときれいに見える。', `${h.name}と${m.name}と、色どろぼうの旅は、\nこれからも、つづいていく。`]);
+  await credits('さいごまで遊んでくれて、\nほんとうに、ありがとう。', 'おしまい'); shellColor(); app.set({ ...app.g, ended2: true }); app.draw = null; app.music();
+  await ui.say('町に、絵かきがひとり増えた。\n池のそばで、青い絵をかいている。');
 }
 
 // ---- 毎コマ ----
@@ -162,7 +186,7 @@ function frame(time) {
   let walk = moving ? Math.min(1, (time - walkStart) / stepMs) : 1;
   if (walk === 1) {
     const chained = moving; moving = false; const events = app.after; app.after = null;
-    if (events) for (const ev of events) if (SCENE[ev.k]) { SCENE[ev.k](ev); break; }
+    if (events) (async () => { for (const ev of events) if (SCENE[ev.k]) await SCENE[ev.k](ev); })(); // 同じ1歩で2つ起きても、順に全部見せる
     if (playing && !held) {
       const flow = G.flowDir(app.g), d = flow ?? readDir(); stepMs = flow ? 95 : STEP_MS; if (!d) bumped = false; // 流砂の上では、流れる向きが優先
       if (d) {
@@ -172,7 +196,8 @@ function frame(time) {
           foesFrom = before.foes?.length === r.game.place.foes?.length ? before.foes : null; mateFrom = before.back; if (r.events[0].push) audio.sfx('push'); app.set(r.game); app.after = r.events.slice(1); bumped = false;
           // 歩き続けるときは前の1歩の終わりから数え、歩みを一定にする
           walkStart = chained && time - walkStart < stepMs * 2 ? walkStart + stepMs : time; moving = true; walk = Math.min(1, (time - walkStart) / stepMs);
-        } else { app.set(r.game); SCENE[k](r.events[0]); }
+        } else if (k === 'gate') { app.set(r.game); if (!bumped) SCENE.gate(); bumped = true; } // 押し続けても、何度も言わない
+        else { app.set(r.game); SCENE[k](r.events[0]); }
       }
     }
   }

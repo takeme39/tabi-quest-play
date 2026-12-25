@@ -1,4 +1,4 @@
-const CACHE = "tabi-quest-4d1233159fdf", FILES = ["./","fonts/OFL.txt","fonts/fonts.css","icons/180.png","icons/192.png","icons/512.png","js/audio/notes.js","js/audio/sfx.js","js/audio/synth.js","js/core/battle.js","js/core/dungeon.js","js/core/game.js","js/core/hero.js","js/core/rng.js","js/data/countries.js","js/data/items.js","js/data/sprites.js","js/data/town.js","js/input/pad.js","js/main.js","js/render/view.js","js/render/vista.js","js/save/codec.js","js/save/store.js","js/ui/battle.js","js/ui/menu.js","js/ui/town.js","js/ui/windows.js","js/ui/wrap.js","manifest.webmanifest","offline.css","offline.js","style.css"];
+const CACHE = "tabi-quest-25c9da259192", FILES = ["./","fonts/OFL.txt","fonts/fonts.css","icons/180.png","icons/192.png","icons/512.png","js/audio/notes.js","js/audio/sfx.js","js/audio/synth.js","js/core/battle.js","js/core/dungeon.js","js/core/game.js","js/core/hero.js","js/core/rng.js","js/data/countries.js","js/data/items.js","js/data/sprites.js","js/data/town.js","js/input/pad.js","js/main.js","js/render/view.js","js/render/vista.js","js/save/codec.js","js/save/store.js","js/ui/battle.js","js/ui/menu.js","js/ui/town.js","js/ui/windows.js","js/ui/wrap.js","manifest.webmanifest","offline.css","offline.js","style.css"];
 // 機内用の入れ物だけで動く部品。端末に全部入ったかを確かめて、最初の画面に出す。
 // CACHE と FILES は tools/offline.mjs が先頭に書き足す
 const note = document.createElement('p'); note.id = 'offline'; note.setAttribute('role', 'status');
@@ -19,6 +19,7 @@ async function prepare() {
     const waiting = () => say('新しい版が入りました。\n一度閉じて開き直すと切り替わります。');
     reg.addEventListener('updatefound', () => { const w = reg.installing, old = !!reg.active; w.addEventListener('statechange', () => { if (w.state === 'installed' && old) waiting(); }); });
     const first = reg.active ? null : reg.installing, failed = new Promise((_, no) => first?.addEventListener('statechange', () => { if (first.state === 'redundant') no(new Error('install')); }));
+    if (!reg.active && !reg.waiting && (!first || first.state === 'redundant')) throw new Error('install'); // 見張る前に、もう失敗していた
     await limit(Promise.race([navigator.serviceWorker.ready, failed]), 60000);
     // 「入ったはず」で終わらせず、1つずつ有るかを見る。欠けていれば入れ直す
     const c = await caches.open(CACHE), has = async () => (await Promise.all(FILES.map(f => c.match(f, { ignoreVary: true })))).every(Boolean);

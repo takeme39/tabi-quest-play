@@ -1,7 +1,7 @@
 // 町の施設。
 import * as G from '../core/game.js';
 import { ITEMS, GEAR } from '../data/items.js';
-import { COUNTRIES, COUNTRY_ORDER } from '../data/countries.js';
+import { COUNTRIES } from '../data/countries.js';
 
 const back = { id: '', label: 'やめる', back: true, wide: true };
 export async function visit(app, to) {
@@ -46,8 +46,8 @@ async function gear(a) {
   }
 }
 async function airport(a) {
-  const { ui } = a, open = G.openCountries(a.g); ui.note('「どちらへ行かれますか？」');
-  const id = await ui.choose([...COUNTRY_ORDER.map(i => ({ id: i, wide: true, main: true, label: COUNTRIES[i].name, sub: a.g.cleared.includes(i) ? '色が戻った国' : open.includes(i) ? COUNTRIES[i].place : '前の国に色が戻ると飛べる', off: !open.includes(i) })), back]);
+  const { ui } = a, open = G.openCountries(a.g), rank = i => a.g.cleared.includes(i) ? 1 : open.includes(i) ? 0 : 2; ui.note('「どちらへ行かれますか？」');
+  const id = await ui.choose([...G.knownCountries(a.g).sort((x, y) => rank(x) - rank(y)).map(i => ({ id: i, wide: true, main: true, label: COUNTRIES[i].name, sub: a.g.cleared.includes(i) ? '色が戻った国' : open.includes(i) ? COUNTRIES[i].place : '前の国に色が戻ると飛べる', off: !open.includes(i) })), back]);
   if (!id) return; ui.close();
   await a.fade(async () => { a.set(G.enterCountry(a.g, id)); a.music(); }, a.floorName(id, 0)); await a.chat();
 }

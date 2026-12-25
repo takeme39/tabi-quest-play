@@ -1,6 +1,6 @@
 import { GEAR, SPELLS } from '../data/items.js';
 
-export const MAX_LEVEL = 30;
+export const MAX_LEVEL = 70;
 // レベルLになるのに要る累計の経験値
 export const xpFor = level => Math.round(7 * (level - 1) ** 1.95);
 

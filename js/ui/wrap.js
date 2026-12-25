@@ -11,9 +11,9 @@ function score(a, b) {
 }
 export function wrapLine(line, max) {
   const out = []; let rest = [...line];
-  while (width(rest.join('').replace(/[。、」！？]+$/, '')) > max) {
+  while (width(rest.join('')) > max) { // 行末の「。」も1文字ぶん場所を取る
     let end = 0, w = 0; while (end < rest.length && (w += width(rest[end])) <= max) end++;
-    let cut = 0; for (let i = end; i > 0 && !cut; i--) if (score(rest[i - 1], rest[i]) === 2 && i > end * .45) cut = i; // できれば句読点で
+    let cut = 0; for (let i = end; i > 0 && !cut; i--) if (score(rest[i - 1], rest[i]) === 2 && i > end * .3) cut = i; // できれば句読点で
     for (let i = end; i > 0 && !cut; i--) if (score(rest[i - 1], rest[i]) && i > end * .3) cut = i;
     if (!cut) { cut = end; while (cut > 1 && NOT_HEAD.test(rest[cut])) cut--; }
     out.push(rest.slice(0, cut).join('').trimEnd()); rest = [...rest.slice(cut).join('').trimStart()];
