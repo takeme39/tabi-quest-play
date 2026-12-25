@@ -1,4 +1,4 @@
-const CACHE = "tabi-quest-086fc49f754f", FILES = ["./","fonts/OFL.txt","fonts/fonts.css","icons/180.png","icons/192.png","icons/512.png","js/audio/notes.js","js/audio/sfx.js","js/audio/synth.js","js/core/battle.js","js/core/dungeon.js","js/core/game.js","js/core/hero.js","js/core/rng.js","js/data/countries.js","js/data/items.js","js/data/sprites.js","js/data/town.js","js/data/version.js","js/input/pad.js","js/main.js","js/render/view.js","js/render/vista.js","js/save/codec.js","js/save/store.js","js/ui/battle.js","js/ui/menu.js","js/ui/town.js","js/ui/windows.js","js/ui/wrap.js","manifest.webmanifest","offline.css","offline.js","style.css"];
+const CACHE = "tabi-quest-ac2263be7746", FILES = ["./","fonts/OFL.txt","fonts/fonts.css","icons/180.png","icons/192.png","icons/512.png","js/audio/notes.js","js/audio/sfx.js","js/audio/synth.js","js/core/battle.js","js/core/dungeon.js","js/core/game.js","js/core/hero.js","js/core/rng.js","js/data/countries.js","js/data/items.js","js/data/sprites.js","js/data/town.js","js/data/version.js","js/input/pad.js","js/main.js","js/render/view.js","js/render/vista.js","js/save/codec.js","js/save/store.js","js/ui/battle.js","js/ui/menu.js","js/ui/town.js","js/ui/windows.js","js/ui/wrap.js","manifest.webmanifest","offline.css","offline.js","style.css"];
 // 機内用の入れ物だけで動く部品。端末に全部入ったかを確かめて、最初の画面に出す。
 // CACHE と FILES は tools/offline.mjs が先頭に書き足す
 const note = document.createElement('p'); note.id = 'offline'; note.setAttribute('role', 'status');
@@ -15,7 +15,7 @@ async function prepare() {
   say('端末に入れています…');
   try {
     navigator.storage?.persist?.().catch(() => {});
-    const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+    const reg = await limit(navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }), 60000); // まれに、返事が来ないまま止まる
     const waiting = () => say('新しい版が入りました。\n一度閉じて開き直すと切り替わります。');
     reg.addEventListener('updatefound', () => { const w = reg.installing, old = !!reg.active; w.addEventListener('statechange', () => { if (w.state === 'installed' && old) waiting(); }); });
     const first = reg.active ? null : reg.installing, failed = new Promise((_, no) => first?.addEventListener('statechange', () => { if (first.state === 'redundant') no(new Error('install')); }));

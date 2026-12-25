@@ -47,7 +47,7 @@ button, input { font: inherit; color: inherit; }
 #panel button.wide { grid-column: 1 / -1; } #panel button.main { background: var(--black); color: var(--white); } #panel button.back { background: var(--dark); color: var(--white); }
 #panel button.back.wide { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 4px var(--light); } /* 一覧が長くても、もどるは常に見える */
 #panel button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--dark); }
-#panel button:disabled { opacity: .42; } #panel.wait { opacity: .5; } #panel.wait button { pointer-events: none; }
+#panel button:disabled { opacity: .42; } #panel.wait { opacity: .5; } #panel.wait button, #panel.careful button.careful { pointer-events: none; }
 /* 選ぶ間は、下の帯の場所もボタンに使う。小さい画面でも6つの命令が収まる */
 #deck:has(#panel:not([hidden])) { grid-template-rows: minmax(0, 1fr); } #deck:has(#panel:not([hidden])) #bar { display: none; }
 #bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; }

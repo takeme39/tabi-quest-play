@@ -11,6 +11,7 @@ export const forAlly = e => !!(e.heal || e.mp || e.cure || e.revive);
 
 export async function runBattle(app) {
   const { ui, audio } = app, fast = () => app.settings.fast ? .5 : 1;
+  let rounds = 0; const choose = o => ui.choose(o, { quick: rounds > 0 }); // 台詞のすぐあとの1ターン目だけは、全部のボタンを連打から守る
   let auto = false, fx = {}, foes = app.g.battle.enemies.map(e => e.hp), scene = app.g;
   app.hold(true); audio.sfx('battle'); audio.music(app.g.battle.boss ? COUNTRIES[app.g.place.country].bossSong ?? 'boss' : 'battle'); app.show = {};
   app.draw = time => app.view.battle(scene, { time, now: performance.now(), foes, fx, color: scene.cleared.includes(scene.place.country), bottom: app.talkTop() });
@@ -20,18 +21,18 @@ export async function runBattle(app) {
   async function ask(i, picked) {
     const g = app.g, b = g.battle, m = g.party[i], alive = b.enemies.map((e, k) => ({ ...e, i: k })).filter(e => e.hp > 0), pair = g.party.length > 1, st = b.st[i];
     const left = id => (g.items[id] ?? 0) - picked.filter(c => c?.type === 'item' && c.id === id).length; // 先に選んだ人の分を引く
-    const foe = async () => { if (alive.length === 1) return alive[0].i; ui.note('どの敵に？'); const t = await ui.choose([...alive.map(e => ({ id: e.i, label: e.name, wide: true })), { ...back, id: -1 }]); return t < 0 ? null : t; };
-    const ally = async e => { if (!pair) return 0; ui.note('だれに？'); const t = await ui.choose([...g.party.map((x, k) => { const s = heroStats(x); return { id: k, label: x.name, sub: x.hp ? `HP ${x.hp}/${s.maxHp} MP ${x.mp}/${s.maxMp}` : '倒れている', wide: true, off: e.revive ? x.hp > 0 : x.hp <= 0 }; }), { ...back, id: -1 }]); return t < 0 ? null : t; };
+    const foe = async () => { if (alive.length === 1) return alive[0].i; ui.note('どの敵に？'); const t = await choose([...alive.map(e => ({ id: e.i, label: e.name, wide: true })), { ...back, id: -1 }]); return t < 0 ? null : t; };
+    const ally = async e => { if (!pair) return 0; ui.note('だれに？'); const t = await choose([...g.party.map((x, k) => { const s = heroStats(x); return { id: k, label: x.name, sub: x.hp ? `HP ${x.hp}/${s.maxHp} MP ${x.mp}/${s.maxMp}` : '倒れている', wide: true, off: e.revive ? x.hp > 0 : x.hp <= 0 }; }), { ...back, id: -1 }]); return t < 0 ? null : t; };
     const aim = async (cmd, e) => { if (forAlly(e)) { const t = await ally(e); return t === null ? null : { ...cmd, ally: t }; } if (e.damage || e.strike) { const t = await foe(); return t === null ? null : { ...cmd, target: t }; } return cmd; };
     for (;;) {
       const next = bossNext(b), ail = [st.poison && '毒', st.blind && '目つぶし'].filter(Boolean).join('・');
       ui.note(`${ail ? `【${ail}】` : ''}${pair ? `${m.name}は` : ''}どうする？${BLASTS.has(next) ? '\n大わざが来る！' : ''}`);
       const spells = spellsOf(m), items = Object.keys(ITEMS).filter(id => left(id) > 0 && !ITEMS[id].field), first = !picked.some(Boolean);
-      const c = await ui.choose([{ id: 'attack', label: 'たたかう', main: true }, { id: 'spell', label: 'じゅもん', off: !spells.length }, { id: 'item', label: 'どうぐ', off: !items.length }, { id: 'guard', label: 'まもる' }, first ? { id: 'run', label: 'にげる', off: b.boss } : { id: 'back', label: 'もどる', back: true }, { id: 'auto', label: 'オート' }]);
+      const c = await choose([{ id: 'attack', label: 'たたかう', main: true }, { id: 'spell', label: 'じゅもん', off: !spells.length }, { id: 'item', label: 'どうぐ', off: !items.length }, { id: 'guard', label: 'まもる' }, first ? { id: 'run', label: 'にげる', off: b.boss, careful: true } : { id: 'back', label: 'もどる', back: true }, { id: 'auto', label: 'オート', careful: true }]);
       if (c === 'run' || c === 'guard' || c === 'auto' || c === 'back') return c === 'auto' || c === 'back' ? c : { type: c };
       if (c === 'attack') { const t = await foe(); if (t !== null) return { type: 'attack', target: t }; }
-      if (c === 'spell') { ui.note('どの呪文？'); const id = await ui.choose([...spells.map(x => ({ id: x, label: SPELLS[x].name, sub: `MP${SPELLS[x].mp} ${SPELLS[x].note}`, wide: true, off: SPELLS[x].mp > m.mp })), back]), cmd = id && await aim({ type: 'spell', id }, SPELLS[id].effect); if (cmd) return cmd; }
-      if (c === 'item') { ui.note('どの道具？'); const id = await ui.choose([...items.map(x => ({ id: x, label: `${ITEMS[x].name} ×${left(x)}`, sub: ITEMS[x].note, wide: true })), back]), cmd = id && await aim({ type: 'item', id }, ITEMS[id].effect); if (cmd) return cmd; }
+      if (c === 'spell') { ui.note('どの呪文？'); const id = await choose([...spells.map(x => ({ id: x, label: SPELLS[x].name, sub: `MP${SPELLS[x].mp} ${SPELLS[x].note}`, wide: true, off: SPELLS[x].mp > m.mp })), back]), cmd = id && await aim({ type: 'spell', id }, SPELLS[id].effect); if (cmd) return cmd; }
+      if (c === 'item') { ui.note('どの道具？'); const id = await choose([...items.map(x => ({ id: x, label: `${ITEMS[x].name} ×${left(x)}`, sub: ITEMS[x].note, wide: true })), back]), cmd = id && await aim({ type: 'item', id }, ITEMS[id].effect); if (cmd) return cmd; }
     }
   }
   async function commands() {
@@ -49,7 +50,7 @@ export async function runBattle(app) {
 
   let over = null;
   while (!over) {
-    const cmds = await commands(); ui.hold();
+    const cmds = await commands(); rounds++; ui.hold();
     if (auto) { ui.close(); app.stopAuto = false; app.hint('オート中\n触れると止まる'); }
     const r = battleTurn(app.g, cmds); over = r.over;
     scene = r.game; app.set(over ? endBattle(r.game, over) : r.game); // 先にセーブしてから見せる

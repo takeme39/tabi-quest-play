@@ -27,22 +27,25 @@ export function createWindows({ talk, panel, pad, sfx }) {
     choosing: () => !!choice,
     // 触れた: 文章を全部出す → 次へ / 待ち時間を飛ばす
     tap() { tapped = performance.now(); if (page) { if (!page.full) page.full = true; else { sfx('move'); page.next?.(); } } else wake?.(); },
+    // careful のボタンの上をたたき続けている間は、守りを延ばす
+    still() { tapped = performance.now(); },
     // options: { id, label, sub, off, wide, main, back }。選んだ id を返す
     // keep: 続けて選ぶ一覧で、見ていた位置を保つ
-    choose(options, { keep = false } = {}) {
+    // quick: 早送りの連打が続いていても、すぐ押せるようにする。careful の付いたボタンだけは、指が止まるまで守る
+    choose(options, { keep = false, quick = false } = {}) {
       const top = keep ? panel.scrollTop : 0;
       pad.hidden = true; panel.hidden = false; 
       // 直前まで画面をたたいていたら、指が止まるまで押せないようにする
-      clearTimeout(calm); const settle = () => { const rest = tapped + CALM_MS - performance.now(); panel.classList.toggle('wait', rest > 0); if (rest > 0) calm = setTimeout(settle, rest); }; settle();
+      clearTimeout(calm); const settle = () => { const rest = tapped + CALM_MS - performance.now(); panel.classList.toggle('wait', rest > 0 && !quick); panel.classList.toggle('careful', rest > 0 && quick); if (rest > 0) calm = setTimeout(settle, rest); }; settle();
       panel.replaceChildren(...options.map(o => {
-        const b = document.createElement('button'); b.textContent = o.label; b.disabled = !!o.off; b.className = ['wide', 'main', 'back'].filter(k => o[k]).join(' ');
+        const b = document.createElement('button'); b.textContent = o.label; b.disabled = !!o.off; b.className = ['wide', 'main', 'back', 'careful'].filter(k => o[k]).join(' ');
         if (o.sub) { const s = document.createElement('small'); s.textContent = o.sub; b.append(s); }
         b.onclick = e => { e.stopPropagation(); if (choice) { const c = choice; choice = null; sfx(o.back ? 'move' : 'ok'); c(o.id); } }; return b;
       }));
       panel.scrollTop = top; return new Promise(r => { choice = r; });
     },
     back() { const b = panel.querySelector('button.back'); if (choice && b) b.click(); },
-    hold() { clearTimeout(calm); panel.classList.add('wait'); },
+    hold() { clearTimeout(calm); panel.classList.remove('careful'); panel.classList.add('wait'); },
     close() { clearTimeout(calm); panel.hidden = true; pad.hidden = false; talk.hidden = true; panel.replaceChildren(); },
     focusMove(d) { const all = [...panel.querySelectorAll('button:not(:disabled)')]; if (!all.length) return; const i = all.indexOf(document.activeElement); all[(i + d + all.length) % all.length].focus(); },
   };

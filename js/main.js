@@ -55,7 +55,7 @@ async function script(run) { app.hold(true); try { await run(); } finally { app.
 pad.onTap = act;
 bindPad($('pad'), pad, { onTouch: () => { audio.unlock(); $('pad').classList.add('used'); } });
 $('screen').addEventListener('click', e => { if (!e.target.closest('#cover')) act(); });
-$('panel').addEventListener('pointerdown', () => { if ($('panel').classList.contains('wait')) ui.tap(); });
+$('panel').addEventListener('pointerdown', () => { if ($('panel').classList.contains('wait')) ui.tap(); else if ($('panel').classList.contains('careful')) ui.still(); });
 $('menuBtn').onclick = () => { if (playing && !held && !moving) openMenu(app); };
 for (const ev of ['pointerdown', 'pointerup', 'click', 'keydown']) window.addEventListener(ev, () => audio.unlock(), { capture: true });
 // iPhoneで画面ごと動く・拡大されるのを止める
